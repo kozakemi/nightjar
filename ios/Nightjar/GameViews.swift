@@ -895,22 +895,17 @@ struct StreamView: View {
             }
 
             if overlayMode != .off && controller.isReceivingVideo && controller.errorMessage == nil {
-                VStack {
-                    HStack {
-                        Spacer()
-                        StreamPerformanceHud(
-                            mode: overlayMode,
-                            effective: effective,
-                            stats: controller.stats
-                        ) { debugText in
-                            UIPasteboard.general.string = debugText
-                            showNotice(String(localized: "Copied telemetry to clipboard."))
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    Spacer()
+                StreamPerformanceHud(
+                    mode: overlayMode,
+                    effective: effective,
+                    stats: controller.stats
+                ) { debugText in
+                    UIPasteboard.general.string = debugText
+                    showNotice(String(localized: "Copied telemetry to clipboard."))
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: effective.overlayPosition.alignment)
                 .allowsHitTesting(overlayMode == .debug)
             }
 

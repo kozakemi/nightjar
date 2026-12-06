@@ -813,6 +813,18 @@ struct SettingsView: View {
 
                     Divider().overlay(NightjarTheme.hairline)
 
+                    pickerRow("Overlay position") {
+                        Picker("Overlay position", selection: $settings.overlayPosition) {
+                            ForEach(OverlayPosition.allCases) { position in
+                                Text(position.label).tag(position)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(NightjarTheme.moonInk)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
                     Toggle(isOn: $settings.autoRecoverStream) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Recover interrupted streams")

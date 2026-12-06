@@ -90,6 +90,34 @@ enum StreamScaleMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Android `performance_overlay_position`; raw values match Android's.
+enum OverlayPosition: String, CaseIterable, Identifiable {
+    case topLeft = "top_left"
+    case topRight = "top_right"
+    case bottomLeft = "bottom_left"
+    case bottomRight = "bottom_right"
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .topLeft: return "Top left"
+        case .topRight: return "Top right"
+        case .bottomLeft: return "Bottom left"
+        case .bottomRight: return "Bottom right"
+        }
+    }
+
+    var alignment: Alignment {
+        switch self {
+        case .topLeft: return .topLeading
+        case .topRight: return .topTrailing
+        case .bottomLeft: return .bottomLeading
+        case .bottomRight: return .bottomTrailing
+        }
+    }
+}
+
 enum StreamSharpness: Int, CaseIterable, Identifiable, Codable {
     case off = 0
     case low = 1
@@ -259,6 +287,7 @@ struct EffectiveStreamSettings: Sendable {
     let stickDeadzonePercent: Double
     let triggerDeadzonePercent: Double
     let mouseSpeedPercent: Double
+    let overlayPosition: OverlayPosition
     let pcKeyboardSizePercent: Double
     let pcKeyboardOpacityPercent: Double
     let micGainPercent: Double
@@ -294,6 +323,7 @@ final class SettingsStore: ObservableObject {
         static let micVoiceProcessing = "nightjar.audio.mic_voice_processing"
         static let pcKeyboardSize = "nightjar.keyboard.pc_size"
         static let pcKeyboardOpacity = "nightjar.keyboard.pc_opacity"
+        static let overlayPosition = "nightjar.stream.overlay_position"
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
@@ -409,6 +439,9 @@ final class SettingsStore: ObservableObject {
     @Published var pcKeyboardOpacityPercent: Double {
         didSet { defaults.set(pcKeyboardOpacityPercent, forKey: Keys.pcKeyboardOpacity) }
     }
+    @Published var overlayPosition: OverlayPosition {
+        didSet { defaults.set(overlayPosition.rawValue, forKey: Keys.overlayPosition) }
+    }
     @Published var triggerDeadzonePercent: Double {
         didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
     }
@@ -497,6 +530,7 @@ final class SettingsStore: ObservableObject {
         self.pcKeyboardSizePercent = min(max(kbs, 30.0), 70.0)
         let kbo = defaults.object(forKey: Keys.pcKeyboardOpacity) as? Double ?? 90.0
         self.pcKeyboardOpacityPercent = min(max(kbo, 30.0), 100.0)
+        self.overlayPosition = OverlayPosition(rawValue: defaults.string(forKey: Keys.overlayPosition) ?? "") ?? .topLeft
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
@@ -579,6 +613,7 @@ final class SettingsStore: ObservableObject {
             stickDeadzonePercent: stickDeadzonePercent,
             triggerDeadzonePercent: triggerDeadzonePercent,
             mouseSpeedPercent: mouseSpeedPercent,
+            overlayPosition: overlayPosition,
             pcKeyboardSizePercent: pcKeyboardSizePercent,
             pcKeyboardOpacityPercent: pcKeyboardOpacityPercent,
             micGainPercent: micGainPercent,
@@ -606,6 +641,7 @@ final class SettingsStore: ObservableObject {
         invertScroll = false
         triggerDeadzonePercent = 2.0
         mouseSpeedPercent = 100.0
+        overlayPosition = .topLeft
         pcKeyboardSizePercent = 50.0
         pcKeyboardOpacityPercent = 90.0
         micGainPercent = 100.0

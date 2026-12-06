@@ -21,6 +21,7 @@ Status: `[ ]` open, `[x]` done.
 - [ ] Controller: button mapping, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
 - [x] Audio: mic gain; echo cancel + noise suppression merged into one iOS voice-processing toggle (iOS cannot split them).
 - [ ] Audio: mic auto gain, passthrough.
+- [x] Streaming: performance overlay position (iOS).
 - [ ] Streaming: auto reconnect, client roaming, network grace, jumbo frames, internet play, dual screen, PiP.
 - [ ] App: language, UI scale, PIN lock entry, update check, about, reset, report problem.
 - [ ] Presets (5 fixed chips on iOS) vs Profiles management screen.
