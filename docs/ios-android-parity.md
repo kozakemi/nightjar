@@ -23,13 +23,16 @@ Status: `[ ]` open, `[x]` done.
 - [ ] Audio: mic auto gain, passthrough.
 - [x] Streaming: performance overlay position (iOS).
 - [ ] Streaming: auto reconnect, client roaming, network grace, jumbo frames, internet play, dual screen, PiP.
-- [ ] App: language, UI scale, PIN lock entry, update check, about, reset, report problem.
+- [x] App: language (opens system settings), PIN lock, about/engine version, reset, diagnostic report already exist on iOS.
+- [ ] App: UI scale, update check.
 - [ ] Presets (5 fixed chips on iOS) vs Profiles management screen.
 - [ ] Per-host override sheet has fewer fields than `HostStreamSettings`.
 
 ## P1 – Stream Control Center
 
-- [ ] Stream Doctor, Quick Suspend, Clips (Instant Replay cards), shortcuts page, Party Audio, Hub profile.
+- [x] Quick Suspend: Suspend/Resume Game already exists on iOS (`nightjar_ios_hosts_suspend`).
+- [ ] Stream Doctor: policy lives in `nightjar-policy` `doctor_v2`, but the iOS crate has no FFI for it; needs a Rust export, header, static lib rebuild and a Swift sheet (skipped for now).
+- [ ] Clips (Instant Replay cards), shortcuts page, Party Audio, Hub profile.
 - [ ] Dock/sheet placement and drag.
 
 ## P1 – Other screens
