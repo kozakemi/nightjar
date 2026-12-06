@@ -38,6 +38,7 @@ struct VirtualControllerLayout: Codable, Equatable {
 /// Multi-touch Obsidian Ruby on-screen virtual Xbox/Moonlight controller with an in-stream layout editor.
 struct VirtualControllerOverlay: View {
     var opacity: Double
+    var vibrateOnPress: Bool = true
     var isEditing: Bool = false
     var onDoneEditing: () -> Void = {}
     var onState: (GamepadState) -> Void
@@ -243,6 +244,9 @@ struct VirtualControllerOverlay: View {
         let next = down ? (buttons | mask) : (buttons & ~mask)
         guard next != buttons else { return }
         buttons = next
+        if down && vibrateOnPress {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         emit()
     }
 
@@ -332,6 +336,9 @@ struct VirtualControllerOverlay: View {
                         } else {
                             guard leftTrigger != val else { return }
                             leftTrigger = val
+                        }
+                        if vibrateOnPress {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         }
                         emit()
                     }

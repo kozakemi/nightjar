@@ -49,7 +49,7 @@ struct SettingsView: View {
                     recommendedSection
                 }
 
-                if matches("Controls", "Touch", "Haptics", "Rumble", "Trackpad", "Sensitivity", "Scroll", "Controller", "Opacity", "Deadzone", "Studio", "Shortcut", "Exit", "Quit") {
+                if matches("Controls", "Touch", "Haptics", "Rumble", "Trackpad", "Sensitivity", "Scroll", "Controller", "Opacity", "Deadzone", "Studio", "Shortcut", "Exit", "Quit", "Vibrate", "Auto-hide") {
                     controlsSection
                 }
 
@@ -352,6 +352,34 @@ struct SettingsView: View {
                                 .tint(NightjarTheme.moon)
                         }
                     }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle(isOn: $settings.vibrateOnScreenControls) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Vibrate on press")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Text("Vibrate on touch button presses when using the on-screen controller.")
+                                .font(.caption)
+                                .foregroundStyle(NightjarTheme.labelSecondary)
+                        }
+                    }
+                    .tint(NightjarTheme.moon)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle(isOn: $settings.autoHideOnScreenControls) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Auto-hide on-screen controls")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Text("Automatically hide touch controls while a physical controller is connected and show them again when disconnected.")
+                                .font(.caption)
+                                .foregroundStyle(NightjarTheme.labelSecondary)
+                        }
+                    }
+                    .tint(NightjarTheme.moon)
 
                     Divider().overlay(NightjarTheme.hairline)
 

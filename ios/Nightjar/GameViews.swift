@@ -724,6 +724,7 @@ struct StreamView: View {
             if (showVirtualController || editingControllerLayout) && controller.isReceivingVideo && controller.errorMessage == nil && !anyKeyboardVisible {
                 VirtualControllerOverlay(
                     opacity: controllerOpacity,
+                    vibrateOnPress: effective.vibrateOnScreenControls,
                     isEditing: editingControllerLayout,
                     onDoneEditing: {
                         withAnimation(.easeInOut(duration: 0.2)) {
@@ -955,7 +956,7 @@ struct StreamView: View {
             controller.onQuitCombo = { disconnectStream() }
             OrientationLock.setStreamOrientation(effective.orientation)
             store.recordPlayed(hostUuid: selection.host.id, appId: selection.app.id)
-            showVirtualController = effective.onScreenController
+            showVirtualController = effective.onScreenController && !(effective.autoHideOnScreenControls && !GCController.controllers().isEmpty)
             controllerOpacity = effective.onScreenControllerOpacity
             overlayMode = effective.showPerformanceOverlay ? .compact : .off
             liveScaleMode = effective.scaleMode
@@ -972,6 +973,16 @@ struct StreamView: View {
                 appId: selection.app.id,
                 settings: effective
             )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
+            if effective.autoHideOnScreenControls && !editingControllerLayout {
+                showVirtualController = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
+            if effective.autoHideOnScreenControls && effective.onScreenController && GCController.controllers().isEmpty {
+                showVirtualController = true
+            }
         }
         .onDisappear {
             OrientationLock.restoreDefault()

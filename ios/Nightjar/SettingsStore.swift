@@ -330,6 +330,8 @@ struct EffectiveStreamSettings: Sendable {
     let micVoiceProcessing: Bool
     let flipFaceButtons: Bool
     let gamepadQuitCombo: GamepadQuitCombo
+    let vibrateOnScreenControls: Bool
+    let autoHideOnScreenControls: Bool
     let onScreenController: Bool
     let onScreenControllerOpacity: Double
     let showPerformanceOverlay: Bool
@@ -365,6 +367,8 @@ final class SettingsStore: ObservableObject {
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
         static let gamepadQuitCombo = "nightjar.controls.gamepad_quit_combo"
+        static let oscVibrate = "nightjar.controls.osc_vibrate"
+        static let oscAutoHide = "nightjar.controls.osc_auto_hide"
         static let onScreenController = "nightjar.controls.on_screen_controller"
         static let onScreenControllerOpacity = "nightjar.controls.on_screen_controller_opacity"
         static let performanceOverlay = "nightjar.video.performance_overlay"
@@ -491,6 +495,14 @@ final class SettingsStore: ObservableObject {
     @Published var gamepadQuitCombo: GamepadQuitCombo {
         didSet { defaults.set(gamepadQuitCombo.rawValue, forKey: Keys.gamepadQuitCombo) }
     }
+    /// Android `checkbox_vibrate_osc` (default true).
+    @Published var vibrateOnScreenControls: Bool {
+        didSet { defaults.set(vibrateOnScreenControls, forKey: Keys.oscVibrate) }
+    }
+    /// Android `checkbox_osc_auto_hide` (default true).
+    @Published var autoHideOnScreenControls: Bool {
+        didSet { defaults.set(autoHideOnScreenControls, forKey: Keys.oscAutoHide) }
+    }
     @Published var themeMode: AppThemeMode {
         didSet {
             NightjarTheme.mode = themeMode
@@ -575,6 +587,8 @@ final class SettingsStore: ObservableObject {
         self.overlayPosition = OverlayPosition(rawValue: defaults.string(forKey: Keys.overlayPosition) ?? "") ?? .topLeft
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
         self.gamepadQuitCombo = GamepadQuitCombo(rawValue: defaults.string(forKey: Keys.gamepadQuitCombo) ?? "") ?? .off
+        self.vibrateOnScreenControls = defaults.object(forKey: Keys.oscVibrate) as? Bool ?? true
+        self.autoHideOnScreenControls = defaults.object(forKey: Keys.oscAutoHide) as? Bool ?? true
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
         let loadedTheme = AppThemeMode(rawValue: themeRaw) ?? .dark
@@ -663,6 +677,8 @@ final class SettingsStore: ObservableObject {
             micVoiceProcessing: micVoiceProcessing,
             flipFaceButtons: flipFaceButtons,
             gamepadQuitCombo: gamepadQuitCombo,
+            vibrateOnScreenControls: vibrateOnScreenControls,
+            autoHideOnScreenControls: autoHideOnScreenControls,
             onScreenController: g.onScreenController ?? h.onScreenController ?? onScreenController,
             onScreenControllerOpacity: onScreenControllerOpacity,
             showPerformanceOverlay: showPerformanceOverlay,
@@ -692,6 +708,8 @@ final class SettingsStore: ObservableObject {
         micVoiceProcessing = true
         flipFaceButtons = false
         gamepadQuitCombo = .off
+        vibrateOnScreenControls = true
+        autoHideOnScreenControls = true
         onScreenController = false
         onScreenControllerOpacity = 0.75
         showPerformanceOverlay = false
