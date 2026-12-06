@@ -259,6 +259,8 @@ struct EffectiveStreamSettings: Sendable {
     let stickDeadzonePercent: Double
     let triggerDeadzonePercent: Double
     let mouseSpeedPercent: Double
+    let micGainPercent: Double
+    let micVoiceProcessing: Bool
     let flipFaceButtons: Bool
     let onScreenController: Bool
     let onScreenControllerOpacity: Double
@@ -286,6 +288,8 @@ final class SettingsStore: ObservableObject {
         static let playAudioOnPC = "nightjar.audio.play_on_pc"
         static let trackpadSensitivity = "nightjar.controls.trackpad_sensitivity"
         static let mouseSpeed = "nightjar.controls.mouse_speed"
+        static let micGain = "nightjar.audio.mic_gain"
+        static let micVoiceProcessing = "nightjar.audio.mic_voice_processing"
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
@@ -385,6 +389,14 @@ final class SettingsStore: ObservableObject {
     @Published var mouseSpeedPercent: Double {
         didSet { defaults.set(mouseSpeedPercent, forKey: Keys.mouseSpeed) }
     }
+    /// Android `seekbar_mic_gain` (25-400 %, default 100).
+    @Published var micGainPercent: Double {
+        didSet { defaults.set(micGainPercent, forKey: Keys.micGain) }
+    }
+    /// Android echo cancellation + noise suppression, merged: iOS voice-chat processing.
+    @Published var micVoiceProcessing: Bool {
+        didSet { defaults.set(micVoiceProcessing, forKey: Keys.micVoiceProcessing) }
+    }
     @Published var triggerDeadzonePercent: Double {
         didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
     }
@@ -466,6 +478,9 @@ final class SettingsStore: ObservableObject {
         self.triggerDeadzonePercent = min(max(tdz, 0.0), 30.0)
         let ms = defaults.object(forKey: Keys.mouseSpeed) as? Double ?? 100.0
         self.mouseSpeedPercent = min(max(ms, 25.0), 400.0)
+        let mg = defaults.object(forKey: Keys.micGain) as? Double ?? 100.0
+        self.micGainPercent = min(max(mg, 25.0), 400.0)
+        self.micVoiceProcessing = defaults.object(forKey: Keys.micVoiceProcessing) as? Bool ?? true
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
@@ -548,6 +563,8 @@ final class SettingsStore: ObservableObject {
             stickDeadzonePercent: stickDeadzonePercent,
             triggerDeadzonePercent: triggerDeadzonePercent,
             mouseSpeedPercent: mouseSpeedPercent,
+            micGainPercent: micGainPercent,
+            micVoiceProcessing: micVoiceProcessing,
             flipFaceButtons: flipFaceButtons,
             onScreenController: g.onScreenController ?? h.onScreenController ?? onScreenController,
             onScreenControllerOpacity: onScreenControllerOpacity,
@@ -571,6 +588,8 @@ final class SettingsStore: ObservableObject {
         invertScroll = false
         triggerDeadzonePercent = 2.0
         mouseSpeedPercent = 100.0
+        micGainPercent = 100.0
+        micVoiceProcessing = true
         flipFaceButtons = false
         onScreenController = false
         onScreenControllerOpacity = 0.75

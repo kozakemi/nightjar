@@ -239,10 +239,14 @@ final class MicCapturer: @unchecked Sendable {
     private var consumedChunk = false
     private var chunkPtr: UnsafePointer<UInt8>?
     private var chunkBytes: UInt32 = 0
+    /// Linear gain applied before encoding; set from settings at stream start.
+    var gain: Float = 1.0
+    /// Voice-chat mode (echo cancellation and noise suppression) versus raw capture.
+    var voiceProcessing = true
 
     func start(onPacket: @escaping (Data) -> Void) -> Bool {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
+        try? session.setCategory(.playAndRecord, mode: voiceProcessing ? .voiceChat : .default, options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
         try? session.setActive(true)
 
         let engine = AVAudioEngine()
@@ -297,6 +301,12 @@ final class MicCapturer: @unchecked Sendable {
                 return buffer
             }
             guard err == nil, converted.frameLength > 0, let ch = converted.floatChannelData?[0] else { return }
+            let g = self.gain
+            if g != 1.0 {
+                for i in 0..<Int(converted.frameLength) {
+                    ch[i] = max(-1.0, min(1.0, ch[i] * g))
+                }
+            }
             self.encodePcm(ptr: ch, frameCount: Int(converted.frameLength))
         }
 

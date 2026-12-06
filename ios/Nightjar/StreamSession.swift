@@ -80,6 +80,8 @@ final class StreamController: ObservableObject {
         stageText = String(localized: "Connecting…")
         hapticsEnabled = settings.enableHaptics
         controllerBridge.deadzoneFraction = Float(settings.stickDeadzonePercent / 100.0)
+        micCapturer.gain = Float(settings.micGainPercent / 100.0)
+        micCapturer.voiceProcessing = settings.micVoiceProcessing
         hardwareInput.mouseSpeed = settings.mouseSpeedPercent / 100.0
         controllerBridge.triggerDeadzoneFraction = Float(settings.triggerDeadzonePercent / 100.0)
         controllerBridge.flipFaceButtons = settings.flipFaceButtons

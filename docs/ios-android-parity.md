@@ -18,7 +18,8 @@ Status: `[ ]` open, `[x]` done.
 - [ ] Input: local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout/size/opacity, shortcuts editor.
 - [x] Controller: trigger dead zone, flip face buttons (iOS, wired into `GameControllerBridge`).
 - [ ] Controller: button mapping, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
-- [ ] Audio: mic (echo cancel, noise suppression, auto gain, gain), passthrough.
+- [x] Audio: mic gain; echo cancel + noise suppression merged into one iOS voice-processing toggle (iOS cannot split them).
+- [ ] Audio: mic auto gain, passthrough.
 - [ ] Streaming: auto reconnect, client roaming, network grace, jumbo frames, internet play, dual screen, PiP.
 - [ ] App: language, UI scale, PIN lock entry, update check, about, reset, report problem.
 - [ ] Presets (5 fixed chips on iOS) vs Profiles management screen.

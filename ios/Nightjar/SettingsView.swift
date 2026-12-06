@@ -459,6 +459,39 @@ struct SettingsView: View {
 
                     Divider().overlay(NightjarTheme.hairline)
 
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Microphone gain")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.micGainPercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.micGainPercent, in: 25...400, step: 5)
+                            .tint(NightjarTheme.moon)
+                        Text("Scales your voice before it is sent to the PC. Raise it if you sound quiet; very high values can clip.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle(isOn: $settings.micVoiceProcessing) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Echo cancellation and noise suppression")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Text("Cleans up the microphone for voice chat. Turn it off for music or if your voice sounds processed.")
+                                .font(.caption)
+                                .foregroundStyle(NightjarTheme.labelSecondary)
+                        }
+                    }
+                    .tint(NightjarTheme.moon)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
                     Toggle(isOn: $settings.playAudioOnPC) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Play audio on PC too")
