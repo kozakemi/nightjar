@@ -118,6 +118,42 @@ enum OverlayPosition: String, CaseIterable, Identifiable {
     }
 }
 
+/// Android `list_gamepad_quit_combo`; raw values and masks match `nightjar_policy::controller::state_machine`.
+enum GamepadQuitCombo: String, CaseIterable, Identifiable {
+    case off = "off"
+    case selectLbRbY = "select_lb_rb_y"
+    case startLbRbA = "start_lb_rb_a"
+    case startLbRbB = "start_lb_rb_b"
+    case lbRbXY = "lb_rb_x_y"
+    case lbRbAB = "lb_rb_a_b"
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .off: return "Off"
+        case .selectLbRbY: return "Select+LB+RB+Y"
+        case .startLbRbA: return "Start+LB+RB+A"
+        case .startLbRbB: return "Start+LB+RB+B"
+        case .lbRbXY: return "LB+RB+X+Y"
+        case .lbRbAB: return "LB+RB+A+B"
+        }
+    }
+
+    /// Physical button mask before face-button flip.
+    var mask: UInt32 {
+        let shoulders: UInt32 = 0x0100 | 0x0200
+        switch self {
+        case .off: return 0
+        case .selectLbRbY: return shoulders | 0x0020 | 0x8000
+        case .startLbRbA: return shoulders | 0x0010 | 0x1000
+        case .startLbRbB: return shoulders | 0x0010 | 0x2000
+        case .lbRbXY: return shoulders | 0x4000 | 0x8000
+        case .lbRbAB: return shoulders | 0x1000 | 0x2000
+        }
+    }
+}
+
 enum StreamSharpness: Int, CaseIterable, Identifiable, Codable {
     case off = 0
     case low = 1
@@ -293,6 +329,7 @@ struct EffectiveStreamSettings: Sendable {
     let micGainPercent: Double
     let micVoiceProcessing: Bool
     let flipFaceButtons: Bool
+    let gamepadQuitCombo: GamepadQuitCombo
     let onScreenController: Bool
     let onScreenControllerOpacity: Double
     let showPerformanceOverlay: Bool
@@ -327,6 +364,7 @@ final class SettingsStore: ObservableObject {
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
+        static let gamepadQuitCombo = "nightjar.controls.gamepad_quit_combo"
         static let onScreenController = "nightjar.controls.on_screen_controller"
         static let onScreenControllerOpacity = "nightjar.controls.on_screen_controller_opacity"
         static let performanceOverlay = "nightjar.video.performance_overlay"
@@ -449,6 +487,10 @@ final class SettingsStore: ObservableObject {
     @Published var flipFaceButtons: Bool {
         didSet { defaults.set(flipFaceButtons, forKey: Keys.flipFaceButtons) }
     }
+    /// Android `list_gamepad_quit_combo`: physical button combo to leave the stream.
+    @Published var gamepadQuitCombo: GamepadQuitCombo {
+        didSet { defaults.set(gamepadQuitCombo.rawValue, forKey: Keys.gamepadQuitCombo) }
+    }
     @Published var themeMode: AppThemeMode {
         didSet {
             NightjarTheme.mode = themeMode
@@ -532,6 +574,7 @@ final class SettingsStore: ObservableObject {
         self.pcKeyboardOpacityPercent = min(max(kbo, 30.0), 100.0)
         self.overlayPosition = OverlayPosition(rawValue: defaults.string(forKey: Keys.overlayPosition) ?? "") ?? .topLeft
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
+        self.gamepadQuitCombo = GamepadQuitCombo(rawValue: defaults.string(forKey: Keys.gamepadQuitCombo) ?? "") ?? .off
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
         let loadedTheme = AppThemeMode(rawValue: themeRaw) ?? .dark
@@ -619,6 +662,7 @@ final class SettingsStore: ObservableObject {
             micGainPercent: micGainPercent,
             micVoiceProcessing: micVoiceProcessing,
             flipFaceButtons: flipFaceButtons,
+            gamepadQuitCombo: gamepadQuitCombo,
             onScreenController: g.onScreenController ?? h.onScreenController ?? onScreenController,
             onScreenControllerOpacity: onScreenControllerOpacity,
             showPerformanceOverlay: showPerformanceOverlay,
@@ -647,6 +691,7 @@ final class SettingsStore: ObservableObject {
         micGainPercent = 100.0
         micVoiceProcessing = true
         flipFaceButtons = false
+        gamepadQuitCombo = .off
         onScreenController = false
         onScreenControllerOpacity = 0.75
         showPerformanceOverlay = false

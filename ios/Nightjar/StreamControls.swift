@@ -24,6 +24,9 @@ final class GameControllerBridge {
     var deadzoneFraction: Float = 0.05
     var triggerDeadzoneFraction: Float = 0.02
     var flipFaceButtons = false
+    var quitCombo: GamepadQuitCombo = .off
+    var onQuitCombo: (() -> Void)?
+    private var quitComboPending = false
 
     init(onState: @escaping (GamepadState) -> Void) {
         self.onState = onState
@@ -46,6 +49,7 @@ final class GameControllerBridge {
             NotificationCenter.default.removeObserver(token)
         }
         observers.removeAll()
+        quitComboPending = false
         for controller in GCController.controllers() {
             controller.extendedGamepad?.valueChangedHandler = nil
         }
@@ -101,6 +105,7 @@ final class GameControllerBridge {
             engine.stop()
         }
         hapticEngines.removeAll()
+        quitComboPending = false
 
         let controllers = Array(GCController.controllers().prefix(4))
         var activeMask: UInt16 = 0
@@ -114,15 +119,27 @@ final class GameControllerBridge {
                 let dz = self?.deadzoneFraction ?? 0.05
                 let tdz = self?.triggerDeadzoneFraction ?? 0.02
                 let flip = self?.flipFaceButtons ?? false
-                let state = Self.snapshot(gp, number: number, activeMask: activeMask, deadzone: dz, triggerDeadzone: tdz, flipFace: flip)
+                let (state, rawButtons) = Self.snapshot(gp, number: number, activeMask: activeMask, deadzone: dz, triggerDeadzone: tdz, flipFace: flip)
                 Task { @MainActor in
-                    self?.onState(state)
+                    self?.handleSnapshot(state: state, rawButtons: rawButtons)
                 }
             }
         }
     }
 
-    private static func snapshot(_ pad: GCExtendedGamepad, number: UInt16, activeMask: UInt16, deadzone: Float, triggerDeadzone: Float, flipFace: Bool) -> GamepadState {
+    private func handleSnapshot(state: GamepadState, rawButtons: UInt32) {
+        let mask = quitCombo.mask
+        if mask != 0 && rawButtons == mask {
+            quitComboPending = true
+        } else if quitComboPending && rawButtons == 0 {
+            quitComboPending = false
+            onQuitCombo?()
+            return
+        }
+        onState(state)
+    }
+
+    private static func snapshot(_ pad: GCExtendedGamepad, number: UInt16, activeMask: UInt16, deadzone: Float, triggerDeadzone: Float, flipFace: Bool) -> (GamepadState, UInt32) {
         var buttons: UInt32 = 0
         if pad.dpad.up.isPressed { buttons |= 0x0001 }
         if pad.dpad.down.isPressed { buttons |= 0x0002 }
@@ -135,6 +152,12 @@ final class GameControllerBridge {
         if pad.leftShoulder.isPressed { buttons |= 0x0100 }
         if pad.rightShoulder.isPressed { buttons |= 0x0200 }
         if pad.buttonHome?.isPressed == true { buttons |= 0x0400 }
+        var rawButtons = buttons
+        if pad.buttonA.isPressed { rawButtons |= 0x1000 }
+        if pad.buttonB.isPressed { rawButtons |= 0x2000 }
+        if pad.buttonX.isPressed { rawButtons |= 0x4000 }
+        if pad.buttonY.isPressed { rawButtons |= 0x8000 }
+
         let aMask: UInt32 = flipFace ? 0x2000 : 0x1000
         let bMask: UInt32 = flipFace ? 0x1000 : 0x2000
         let xMask: UInt32 = flipFace ? 0x8000 : 0x4000
@@ -162,7 +185,7 @@ final class GameControllerBridge {
         let left = stickPair(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
         let right = stickPair(pad.rightThumbstick.xAxis.value, pad.rightThumbstick.yAxis.value)
 
-        return GamepadState(
+        return (GamepadState(
             number: number,
             activeMask: activeMask,
             buttons: buttons,
@@ -172,7 +195,7 @@ final class GameControllerBridge {
             leftStickY: left.1,
             rightStickX: right.0,
             rightStickY: right.1
-        )
+        ), rawButtons)
     }
 }
 

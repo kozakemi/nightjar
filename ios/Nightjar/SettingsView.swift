@@ -49,7 +49,7 @@ struct SettingsView: View {
                     recommendedSection
                 }
 
-                if matches("Controls", "Touch", "Haptics", "Rumble", "Trackpad", "Sensitivity", "Scroll", "Controller", "Opacity", "Deadzone", "Studio") {
+                if matches("Controls", "Touch", "Haptics", "Rumble", "Trackpad", "Sensitivity", "Scroll", "Controller", "Opacity", "Deadzone", "Studio", "Shortcut", "Exit", "Quit") {
                     controlsSection
                 }
 
@@ -442,6 +442,23 @@ struct SettingsView: View {
                         }
                     }
                     .tint(NightjarTheme.moon)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        pickerRow("Stream exit shortcut") {
+                            Picker("Stream exit shortcut", selection: $settings.gamepadQuitCombo) {
+                                ForEach(GamepadQuitCombo.allCases) { combo in
+                                    Text(combo.label).tag(combo)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(NightjarTheme.moonInk)
+                        }
+                        Text("Hold this button combo to exit the stream without opening the Control Center. Pick a combo your games do not use.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
 
                     Divider().overlay(NightjarTheme.hairline)
 

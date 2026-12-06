@@ -868,17 +868,7 @@ struct StreamView: View {
                             }
                         }
                     },
-                    onDisconnect: {
-                        userDisconnected = true
-                        controller.stop()
-                        if effective.quitOnLeave {
-                            let hostUuid = selection.host.id
-                            Task { @MainActor in
-                                _ = await store.quitRunningApp(hostUuid: hostUuid)
-                            }
-                        }
-                        dismiss()
-                    },
+                    onDisconnect: { disconnectStream() },
                     onQuitGame: {
                         userDisconnected = true
                         controller.stop()
@@ -962,6 +952,7 @@ struct StreamView: View {
         .statusBarHidden(controller.isReceivingVideo)
         .persistentSystemOverlays(controller.isReceivingVideo ? .hidden : .automatic)
         .onAppear {
+            controller.onQuitCombo = { disconnectStream() }
             OrientationLock.setStreamOrientation(effective.orientation)
             store.recordPlayed(hostUuid: selection.host.id, appId: selection.app.id)
             showVirtualController = effective.onScreenController
@@ -1020,6 +1011,18 @@ struct StreamView: View {
                 }
             }
         }
+    }
+
+    private func disconnectStream() {
+        userDisconnected = true
+        controller.stop()
+        if effective.quitOnLeave {
+            let hostUuid = selection.host.id
+            Task { @MainActor in
+                _ = await store.quitRunningApp(hostUuid: hostUuid)
+            }
+        }
+        dismiss()
     }
 
     private func showNotice(_ text: String) {

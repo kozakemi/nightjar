@@ -17,8 +17,8 @@ Status: `[ ]` open, `[x]` done.
 - [x] Input: mouse speed, PC keyboard size and opacity (iOS).
 - [-] Network grace: skipped, hard-coded 3 s in `protocol/ios/src/stream.rs`; needs an FFI change. Auto reconnect already exists on iOS.
 - [ ] Input: local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout, shortcuts editor.
-- [x] Controller: trigger dead zone, flip face buttons (iOS, wired into `GameControllerBridge`).
-- [ ] Controller: button mapping, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
+- [x] Controller: trigger dead zone, flip face buttons, quit combo (iOS, wired into `GameControllerBridge`).
+- [ ] Controller: button mapping, rumble feel, gyro profiles, touchpad as mouse, USB controllers.
 - [x] Audio: mic gain; echo cancel + noise suppression merged into one iOS voice-processing toggle (iOS cannot split them).
 - [ ] Audio: mic auto gain, passthrough.
 - [x] Streaming: performance overlay position (iOS).

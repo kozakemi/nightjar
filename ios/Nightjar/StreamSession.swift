@@ -50,6 +50,7 @@ final class StreamController: ObservableObject {
     private var lastFrames: UInt64 = 0
     private var lastStatsTimeNs: UInt64 = 0
     fileprivate var hapticsEnabled = true
+    var onQuitCombo: (() -> Void)?
     fileprivate lazy var controllerBridge = GameControllerBridge { [weak self] state in
         self?.sendController(state)
     }
@@ -85,6 +86,10 @@ final class StreamController: ObservableObject {
         hardwareInput.mouseSpeed = settings.mouseSpeedPercent / 100.0
         controllerBridge.triggerDeadzoneFraction = Float(settings.triggerDeadzonePercent / 100.0)
         controllerBridge.flipFaceButtons = settings.flipFaceButtons
+        controllerBridge.quitCombo = settings.gamepadQuitCombo
+        controllerBridge.onQuitCombo = { [weak self] in
+            self?.onQuitCombo?()
+        }
         isMuted = settings.muteAudioByDefault
         audioPlayer.setMuted(isMuted)
         renderer.setPresentationOptions(scaleMode: settings.scaleMode, sharpness: settings.sharpness.amount)
