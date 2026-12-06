@@ -80,6 +80,8 @@ final class StreamController: ObservableObject {
         stageText = String(localized: "Connecting…")
         hapticsEnabled = settings.enableHaptics
         controllerBridge.deadzoneFraction = Float(settings.stickDeadzonePercent / 100.0)
+        controllerBridge.triggerDeadzoneFraction = Float(settings.triggerDeadzonePercent / 100.0)
+        controllerBridge.flipFaceButtons = settings.flipFaceButtons
         isMuted = settings.muteAudioByDefault
         audioPlayer.setMuted(isMuted)
         renderer.setPresentationOptions(scaleMode: settings.scaleMode, sharpness: settings.sharpness.amount)

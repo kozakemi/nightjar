@@ -355,6 +355,39 @@ struct SettingsView: View {
 
                     Divider().overlay(NightjarTheme.hairline)
 
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Trigger dead zone")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.triggerDeadzonePercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.triggerDeadzonePercent, in: 0...30, step: 1)
+                            .tint(NightjarTheme.moon)
+                        Text("Ignores light trigger drift. Raise it if a worn trigger presses by itself.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle(isOn: $settings.flipFaceButtons) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Flip face buttons")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Text("Swaps A/B and X/Y to match a Nintendo-style layout. Turn it on if your pad's labels differ from the PC's.")
+                                .font(.caption)
+                                .foregroundStyle(NightjarTheme.labelSecondary)
+                        }
+                    }
+                    .tint(NightjarTheme.moon)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
                     Button {
                         showingControllerStudio = true
                     } label: {

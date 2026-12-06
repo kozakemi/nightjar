@@ -22,6 +22,8 @@ final class GameControllerBridge {
     private var observers: [NSObjectProtocol] = []
     private var hapticEngines: [Int: CHHapticEngine] = [:]
     var deadzoneFraction: Float = 0.05
+    var triggerDeadzoneFraction: Float = 0.02
+    var flipFaceButtons = false
 
     init(onState: @escaping (GamepadState) -> Void) {
         self.onState = onState
@@ -110,7 +112,9 @@ final class GameControllerBridge {
             let number = UInt16(idx)
             pad.valueChangedHandler = { [weak self] gp, _ in
                 let dz = self?.deadzoneFraction ?? 0.05
-                let state = Self.snapshot(gp, number: number, activeMask: activeMask, deadzone: dz)
+                let tdz = self?.triggerDeadzoneFraction ?? 0.02
+                let flip = self?.flipFaceButtons ?? false
+                let state = Self.snapshot(gp, number: number, activeMask: activeMask, deadzone: dz, triggerDeadzone: tdz, flipFace: flip)
                 Task { @MainActor in
                     self?.onState(state)
                 }
@@ -118,7 +122,7 @@ final class GameControllerBridge {
         }
     }
 
-    private static func snapshot(_ pad: GCExtendedGamepad, number: UInt16, activeMask: UInt16, deadzone: Float) -> GamepadState {
+    private static func snapshot(_ pad: GCExtendedGamepad, number: UInt16, activeMask: UInt16, deadzone: Float, triggerDeadzone: Float, flipFace: Bool) -> GamepadState {
         var buttons: UInt32 = 0
         if pad.dpad.up.isPressed { buttons |= 0x0001 }
         if pad.dpad.down.isPressed { buttons |= 0x0002 }
@@ -131,10 +135,14 @@ final class GameControllerBridge {
         if pad.leftShoulder.isPressed { buttons |= 0x0100 }
         if pad.rightShoulder.isPressed { buttons |= 0x0200 }
         if pad.buttonHome?.isPressed == true { buttons |= 0x0400 }
-        if pad.buttonA.isPressed { buttons |= 0x1000 }
-        if pad.buttonB.isPressed { buttons |= 0x2000 }
-        if pad.buttonX.isPressed { buttons |= 0x4000 }
-        if pad.buttonY.isPressed { buttons |= 0x8000 }
+        let aMask: UInt32 = flipFace ? 0x2000 : 0x1000
+        let bMask: UInt32 = flipFace ? 0x1000 : 0x2000
+        let xMask: UInt32 = flipFace ? 0x8000 : 0x4000
+        let yMask: UInt32 = flipFace ? 0x4000 : 0x8000
+        if pad.buttonA.isPressed { buttons |= aMask }
+        if pad.buttonB.isPressed { buttons |= bMask }
+        if pad.buttonX.isPressed { buttons |= xMask }
+        if pad.buttonY.isPressed { buttons |= yMask }
 
         func stickPair(_ x: Float, _ y: Float) -> (Int16, Int16) {
             let mag = hypot(x, y)
@@ -146,7 +154,9 @@ final class GameControllerBridge {
             )
         }
         func trigger(_ v: Float) -> UInt8 {
-            UInt8((max(0, min(1, v)) * 255.0).rounded())
+            guard v > triggerDeadzone else { return 0 }
+            let scaled = min(1.0, (v - triggerDeadzone) / max(1.0 - triggerDeadzone, 0.001))
+            return UInt8((scaled * 255.0).rounded())
         }
 
         let left = stickPair(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)

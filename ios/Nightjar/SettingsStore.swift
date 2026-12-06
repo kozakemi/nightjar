@@ -257,6 +257,8 @@ struct EffectiveStreamSettings: Sendable {
     let touchMode: TouchMode
     let enableHaptics: Bool
     let stickDeadzonePercent: Double
+    let triggerDeadzonePercent: Double
+    let flipFaceButtons: Bool
     let onScreenController: Bool
     let onScreenControllerOpacity: Double
     let showPerformanceOverlay: Bool
@@ -283,6 +285,8 @@ final class SettingsStore: ObservableObject {
         static let playAudioOnPC = "nightjar.audio.play_on_pc"
         static let trackpadSensitivity = "nightjar.controls.trackpad_sensitivity"
         static let invertScroll = "nightjar.controls.invert_scroll"
+        static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
+        static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
         static let onScreenController = "nightjar.controls.on_screen_controller"
         static let onScreenControllerOpacity = "nightjar.controls.on_screen_controller_opacity"
         static let performanceOverlay = "nightjar.video.performance_overlay"
@@ -374,6 +378,14 @@ final class SettingsStore: ObservableObject {
     @Published var stickDeadzonePercent: Double {
         didSet { defaults.set(stickDeadzonePercent, forKey: Keys.stickDeadzone) }
     }
+    /// Android `seekbar_trigger_deadzone` (0-30 %, default 2).
+    @Published var triggerDeadzonePercent: Double {
+        didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
+    }
+    /// Android `checkbox_flip_face_buttons`: swaps A/B and X/Y.
+    @Published var flipFaceButtons: Bool {
+        didSet { defaults.set(flipFaceButtons, forKey: Keys.flipFaceButtons) }
+    }
     @Published var themeMode: AppThemeMode {
         didSet {
             NightjarTheme.mode = themeMode
@@ -443,6 +455,10 @@ final class SettingsStore: ObservableObject {
 
         let dz = defaults.object(forKey: Keys.stickDeadzone) as? Double ?? 5.0
         self.stickDeadzonePercent = min(max(dz, 0.0), 30.0)
+
+        let tdz = defaults.object(forKey: Keys.triggerDeadzone) as? Double ?? 2.0
+        self.triggerDeadzonePercent = min(max(tdz, 0.0), 30.0)
+        self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
         let loadedTheme = AppThemeMode(rawValue: themeRaw) ?? .dark
@@ -522,6 +538,8 @@ final class SettingsStore: ObservableObject {
             touchMode: g.touchMode ?? h.touchMode ?? touchMode,
             enableHaptics: enableHaptics,
             stickDeadzonePercent: stickDeadzonePercent,
+            triggerDeadzonePercent: triggerDeadzonePercent,
+            flipFaceButtons: flipFaceButtons,
             onScreenController: g.onScreenController ?? h.onScreenController ?? onScreenController,
             onScreenControllerOpacity: onScreenControllerOpacity,
             showPerformanceOverlay: showPerformanceOverlay,
@@ -542,6 +560,8 @@ final class SettingsStore: ObservableObject {
         playAudioOnPC = false
         trackpadSensitivity = 1.4
         invertScroll = false
+        triggerDeadzonePercent = 2.0
+        flipFaceButtons = false
         onScreenController = false
         onScreenControllerOpacity = 0.75
         showPerformanceOverlay = false

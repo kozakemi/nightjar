@@ -15,7 +15,8 @@ Status: `[ ]` open, `[x]` done.
 
 - [ ] Video/Display: automatic bitrate, mobile bitrate, SDR 10-bit, frame warp, adaptive quality (+ min res/fps), thermal protection, VRR, frame pacing, fractional vsync, reduce refresh rate, upscaling, picture position, full range, host display location / virtual display scale / DPI.
 - [ ] Input: mouse speed, local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout/size/opacity, shortcuts editor.
-- [ ] Controller: button mapping, deadzones, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
+- [x] Controller: trigger dead zone, flip face buttons (iOS, wired into `GameControllerBridge`).
+- [ ] Controller: button mapping, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
 - [ ] Audio: mic (echo cancel, noise suppression, auto gain, gain), passthrough.
 - [ ] Streaming: auto reconnect, client roaming, network grace, jumbo frames, internet play, dual screen, PiP.
 - [ ] App: language, UI scale, PIN lock entry, update check, about, reset, report problem.
