@@ -1,0 +1,39 @@
+# iOS ↔ Android UI parity checklist
+
+Static comparison of `ios/Nightjar/*.swift` against Android (`app/src/main/res`, `ui/`, `preferences/`). Priorities: P0 shared logic/structure, P1 visible feature gaps, P2 polish. Android-only platform items (Vulkan driver packs, PiP policy, TV focus, USB forwarding) are out of scope.
+
+Status: `[ ]` open, `[x]` done.
+
+## P0 – Structure and shared logic
+
+- [ ] Settings are hand-written in `SettingsStore.swift`; they should follow `protocol/policy/settings.toml` (generated catalog) like Android.
+- [ ] Settings layering: iOS already has Recommended / Controls / Audio / App + foldable "More settings" (search included), but sections are one card each; Android splits Controller, Touch & keyboard, Video, Display, Streaming, Advanced, Debug into sub-pages and has the Simple layer.
+- [ ] Control Center tab names are hard-coded in Swift; they should mirror `nightjar_policy::control_center::DrawerTab`.
+- [ ] Launch curtain (`nightjar_policy::launch_curtain`) has no iOS counterpart.
+
+## P1 – Settings content (iOS has ~25 of ~150)
+
+- [ ] Video/Display: automatic bitrate, mobile bitrate, SDR 10-bit, frame warp, adaptive quality (+ min res/fps), thermal protection, VRR, frame pacing, fractional vsync, reduce refresh rate, upscaling, picture position, full range, host display location / virtual display scale / DPI.
+- [ ] Input: mouse speed, local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout/size/opacity, shortcuts editor.
+- [ ] Controller: button mapping, deadzones, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
+- [ ] Audio: mic (echo cancel, noise suppression, auto gain, gain), passthrough.
+- [ ] Streaming: auto reconnect, client roaming, network grace, jumbo frames, internet play, dual screen, PiP.
+- [ ] App: language, UI scale, PIN lock entry, update check, about, reset, report problem.
+- [ ] Presets (5 fixed chips on iOS) vs Profiles management screen.
+- [ ] Per-host override sheet has fewer fields than `HostStreamSettings`.
+
+## P1 – Stream Control Center
+
+- [ ] Stream Doctor, Quick Suspend, Clips (Instant Replay cards), shortcuts page, Party Audio, Hub profile.
+- [ ] Dock/sheet placement and drag.
+
+## P1 – Other screens
+
+- [ ] Pairing cinema sheet and OTP dialog.
+- [ ] Connecting screen (stages, error card, Show PC screen).
+- [ ] All games page, Console Home mode, hero shelf.
+- [ ] Latency benchmark, remote setup, controller mapping/test pages, help depth, folder transfer.
+
+## P2 – Visual
+
+- [ ] Glass material tiers, night-sky backdrop, motion/springs; compare with side-by-side screenshots (not covered by this static pass).
