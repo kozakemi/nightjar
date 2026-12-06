@@ -184,6 +184,7 @@ final class HardwareInputBridge {
     private let onMouseButton: (UInt8, Bool) -> Void
     private let onScroll: (Int16) -> Void
     private var observers: [NSObjectProtocol] = []
+    var mouseSpeed: Double = 1.0
 
     init(
         onKey: @escaping (UInt16, Bool, UInt8) -> Void,
@@ -239,8 +240,9 @@ final class HardwareInputBridge {
         for mouse in GCMouse.mice() {
             guard let input = mouse.mouseInput else { continue }
             input.mouseMovedHandler = { [weak self] _, dx, dy in
-                let ix = Int16(clamping: Int(dx.rounded()))
-                let iy = Int16(clamping: Int((-dy).rounded()))
+                let speed = Float(self?.mouseSpeed ?? 1.0)
+                let ix = Int16(clamping: Int((dx * speed).rounded()))
+                let iy = Int16(clamping: Int((-dy * speed).rounded()))
                 guard ix != 0 || iy != 0 else { return }
                 Task { @MainActor in
                     self?.onMouseMove(ix, iy)

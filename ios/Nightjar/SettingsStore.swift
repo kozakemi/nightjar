@@ -258,6 +258,7 @@ struct EffectiveStreamSettings: Sendable {
     let enableHaptics: Bool
     let stickDeadzonePercent: Double
     let triggerDeadzonePercent: Double
+    let mouseSpeedPercent: Double
     let flipFaceButtons: Bool
     let onScreenController: Bool
     let onScreenControllerOpacity: Double
@@ -284,6 +285,7 @@ final class SettingsStore: ObservableObject {
         static let muteByDefault = "nightjar.audio.mute_default"
         static let playAudioOnPC = "nightjar.audio.play_on_pc"
         static let trackpadSensitivity = "nightjar.controls.trackpad_sensitivity"
+        static let mouseSpeed = "nightjar.controls.mouse_speed"
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
@@ -379,6 +381,10 @@ final class SettingsStore: ObservableObject {
         didSet { defaults.set(stickDeadzonePercent, forKey: Keys.stickDeadzone) }
     }
     /// Android `seekbar_trigger_deadzone` (0-30 %, default 2).
+    /// Android `seekbar_mouse_speed` (25-400 %, default 100): physical mouse pointer speed.
+    @Published var mouseSpeedPercent: Double {
+        didSet { defaults.set(mouseSpeedPercent, forKey: Keys.mouseSpeed) }
+    }
     @Published var triggerDeadzonePercent: Double {
         didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
     }
@@ -458,6 +464,8 @@ final class SettingsStore: ObservableObject {
 
         let tdz = defaults.object(forKey: Keys.triggerDeadzone) as? Double ?? 2.0
         self.triggerDeadzonePercent = min(max(tdz, 0.0), 30.0)
+        let ms = defaults.object(forKey: Keys.mouseSpeed) as? Double ?? 100.0
+        self.mouseSpeedPercent = min(max(ms, 25.0), 400.0)
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
@@ -539,6 +547,7 @@ final class SettingsStore: ObservableObject {
             enableHaptics: enableHaptics,
             stickDeadzonePercent: stickDeadzonePercent,
             triggerDeadzonePercent: triggerDeadzonePercent,
+            mouseSpeedPercent: mouseSpeedPercent,
             flipFaceButtons: flipFaceButtons,
             onScreenController: g.onScreenController ?? h.onScreenController ?? onScreenController,
             onScreenControllerOpacity: onScreenControllerOpacity,
@@ -561,6 +570,7 @@ final class SettingsStore: ObservableObject {
         trackpadSensitivity = 1.4
         invertScroll = false
         triggerDeadzonePercent = 2.0
+        mouseSpeedPercent = 100.0
         flipFaceButtons = false
         onScreenController = false
         onScreenControllerOpacity = 0.75

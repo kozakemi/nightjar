@@ -357,6 +357,25 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
+                            Text("Mouse speed")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.mouseSpeedPercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.mouseSpeedPercent, in: 25...400, step: 5)
+                            .tint(NightjarTheme.moon)
+                        Text("Scales a connected mouse's pointer movement. Lower it for precise aiming, raise it on a high-DPI display.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
                             Text("Trigger dead zone")
                                 .font(.body)
                                 .foregroundStyle(NightjarTheme.label)
