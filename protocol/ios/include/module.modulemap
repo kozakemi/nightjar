@@ -1,0 +1,4 @@
+module NightjarCore {
+    header "nightjar_ios.h"
+    export *
+}

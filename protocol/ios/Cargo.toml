@@ -1,0 +1,26 @@
+[package]
+name = "nightjar-ios"
+description = "C ABI from Nightjar's iOS/iPadOS app (SwiftUI) to nightjar-core (libnightjar_ios.a)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "nightjar_ios"
+# staticlib for the XCFramework; rlib so the unit tests link on the host.
+crate-type = ["staticlib", "rlib"]
+doctest = false
+
+[dependencies]
+nightjar-core = { path = "../client" }
+# Decisions both apps make (settings, recovery, stream menu); Swift never re-implements them.
+nightjar-policy = { path = "../policy" }
+rubylight-protocol = { path = "../core" }
+rubylight-traverse = { path = "../traverse" }
+serde = "1"
+serde_json = "1"
+
+[lints]
+workspace = true
