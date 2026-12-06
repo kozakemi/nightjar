@@ -357,6 +357,44 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
+                            Text("PC keyboard size")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.pcKeyboardSizePercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.pcKeyboardSizePercent, in: 30...70, step: 5)
+                            .tint(NightjarTheme.moon)
+                        Text("Sets how tall the on-screen PC keyboard keys are. Smaller shows more of the stream; larger is easier to hit.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("PC keyboard opacity")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.pcKeyboardOpacityPercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.pcKeyboardOpacityPercent, in: 30...100, step: 5)
+                            .tint(NightjarTheme.moon)
+                        Text("Makes the on-screen PC keyboard see-through. Lower it to watch the game behind the keys.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
                             Text("Mouse speed")
                                 .font(.body)
                                 .foregroundStyle(NightjarTheme.label)

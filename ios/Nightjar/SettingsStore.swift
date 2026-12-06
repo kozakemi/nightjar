@@ -259,6 +259,8 @@ struct EffectiveStreamSettings: Sendable {
     let stickDeadzonePercent: Double
     let triggerDeadzonePercent: Double
     let mouseSpeedPercent: Double
+    let pcKeyboardSizePercent: Double
+    let pcKeyboardOpacityPercent: Double
     let micGainPercent: Double
     let micVoiceProcessing: Bool
     let flipFaceButtons: Bool
@@ -290,6 +292,8 @@ final class SettingsStore: ObservableObject {
         static let mouseSpeed = "nightjar.controls.mouse_speed"
         static let micGain = "nightjar.audio.mic_gain"
         static let micVoiceProcessing = "nightjar.audio.mic_voice_processing"
+        static let pcKeyboardSize = "nightjar.keyboard.pc_size"
+        static let pcKeyboardOpacity = "nightjar.keyboard.pc_opacity"
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
@@ -397,6 +401,14 @@ final class SettingsStore: ObservableObject {
     @Published var micVoiceProcessing: Bool {
         didSet { defaults.set(micVoiceProcessing, forKey: Keys.micVoiceProcessing) }
     }
+    /// Android `seekbar_pc_keyboard_size` (30-70 %, default 50): scales key height.
+    @Published var pcKeyboardSizePercent: Double {
+        didSet { defaults.set(pcKeyboardSizePercent, forKey: Keys.pcKeyboardSize) }
+    }
+    /// Android `seekbar_pc_keyboard_opacity` (30-100 %, default 90).
+    @Published var pcKeyboardOpacityPercent: Double {
+        didSet { defaults.set(pcKeyboardOpacityPercent, forKey: Keys.pcKeyboardOpacity) }
+    }
     @Published var triggerDeadzonePercent: Double {
         didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
     }
@@ -481,6 +493,10 @@ final class SettingsStore: ObservableObject {
         let mg = defaults.object(forKey: Keys.micGain) as? Double ?? 100.0
         self.micGainPercent = min(max(mg, 25.0), 400.0)
         self.micVoiceProcessing = defaults.object(forKey: Keys.micVoiceProcessing) as? Bool ?? true
+        let kbs = defaults.object(forKey: Keys.pcKeyboardSize) as? Double ?? 50.0
+        self.pcKeyboardSizePercent = min(max(kbs, 30.0), 70.0)
+        let kbo = defaults.object(forKey: Keys.pcKeyboardOpacity) as? Double ?? 90.0
+        self.pcKeyboardOpacityPercent = min(max(kbo, 30.0), 100.0)
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
 
         let themeRaw = defaults.string(forKey: Keys.themeMode) ?? AppThemeMode.dark.rawValue
@@ -563,6 +579,8 @@ final class SettingsStore: ObservableObject {
             stickDeadzonePercent: stickDeadzonePercent,
             triggerDeadzonePercent: triggerDeadzonePercent,
             mouseSpeedPercent: mouseSpeedPercent,
+            pcKeyboardSizePercent: pcKeyboardSizePercent,
+            pcKeyboardOpacityPercent: pcKeyboardOpacityPercent,
             micGainPercent: micGainPercent,
             micVoiceProcessing: micVoiceProcessing,
             flipFaceButtons: flipFaceButtons,
@@ -588,6 +606,8 @@ final class SettingsStore: ObservableObject {
         invertScroll = false
         triggerDeadzonePercent = 2.0
         mouseSpeedPercent = 100.0
+        pcKeyboardSizePercent = 50.0
+        pcKeyboardOpacityPercent = 90.0
         micGainPercent = 100.0
         micVoiceProcessing = true
         flipFaceButtons = false

@@ -956,8 +956,10 @@ struct StreamView: View {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 showPcKeyboard = false
                             }
-                        }
+                        },
+                        keyScale: CGFloat(effective.pcKeyboardSizePercent / 50.0)
                     )
+                    .opacity(effective.pcKeyboardOpacityPercent / 100.0)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

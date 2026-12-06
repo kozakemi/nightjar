@@ -14,8 +14,9 @@ Status: `[ ]` open, `[x]` done.
 ## P1 – Settings content (iOS has ~25 of ~150)
 
 - [ ] Video/Display: automatic bitrate, mobile bitrate, SDR 10-bit, frame warp, adaptive quality (+ min res/fps), thermal protection, VRR, frame pacing, fractional vsync, reduce refresh rate, upscaling, picture position, full range, host display location / virtual display scale / DPI.
-- [x] Input: mouse speed (iOS).
-- [ ] Input: local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout/size/opacity, shortcuts editor.
+- [x] Input: mouse speed, PC keyboard size and opacity (iOS).
+- [-] Network grace: skipped, hard-coded 3 s in `protocol/ios/src/stream.rs`; needs an FFI change. Auto reconnect already exists on iOS.
+- [ ] Input: local cursor, 3/4-finger tap, trackpad curve/momentum/area/axis/sensitivity/scroll, pinch to zoom, clipboard sync, PC keyboard layout, shortcuts editor.
 - [x] Controller: trigger dead zone, flip face buttons (iOS, wired into `GameControllerBridge`).
 - [ ] Controller: button mapping, rumble feel, gyro profiles, flip face buttons, quit combo, touchpad as mouse, USB controllers.
 - [x] Audio: mic gain; echo cancel + noise suppression merged into one iOS voice-processing toggle (iOS cannot split them).

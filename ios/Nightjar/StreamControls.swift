@@ -927,6 +927,8 @@ struct PcKeyboardView: View {
     var onKey: (UInt16, Bool, UInt8) -> Void
     var onTapKey: (UInt16, UInt8) -> Void
     var onClose: () -> Void
+    /// Key height multiplier (1 = the default 50 % size).
+    var keyScale: CGFloat = 1
 
     @State private var shiftHeld = false
     @State private var ctrlHeld = false
@@ -1083,7 +1085,7 @@ struct PcKeyboardView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.6)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 32)
+                                .frame(height: 32 * keyScale)
                                 .background(
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                                         .fill(active ? NightjarTheme.moon : NightjarTheme.surfaceHigh)
