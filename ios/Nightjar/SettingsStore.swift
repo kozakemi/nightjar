@@ -154,6 +154,42 @@ enum GamepadQuitCombo: String, CaseIterable, Identifiable {
     }
 }
 
+/// Android `list_control_center_scale`: scales the in-stream Control Center card.
+enum ControlCenterScale: String, CaseIterable, Identifiable {
+    case auto = "auto"
+    case p75 = "75"
+    case p85 = "85"
+    case p100 = "100"
+    case p115 = "115"
+    case p130 = "130"
+    case p150 = "150"
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .auto: return "Automatic"
+        case .p75: return "75%"
+        case .p85: return "85%"
+        case .p100: return "100%"
+        case .p115: return "115%"
+        case .p130: return "130%"
+        case .p150: return "150%"
+        }
+    }
+
+    var multiplier: CGFloat {
+        switch self {
+        case .auto, .p100: return 1.0
+        case .p75: return 0.75
+        case .p85: return 0.85
+        case .p115: return 1.15
+        case .p130: return 1.30
+        case .p150: return 1.50
+        }
+    }
+}
+
 enum StreamSharpness: Int, CaseIterable, Identifiable, Codable {
     case off = 0
     case low = 1
@@ -324,6 +360,7 @@ struct EffectiveStreamSettings: Sendable {
     let triggerDeadzonePercent: Double
     let mouseSpeedPercent: Double
     let overlayPosition: OverlayPosition
+    let controlCenterScale: ControlCenterScale
     let pcKeyboardSizePercent: Double
     let pcKeyboardOpacityPercent: Double
     let micGainPercent: Double
@@ -363,6 +400,7 @@ final class SettingsStore: ObservableObject {
         static let pcKeyboardSize = "nightjar.keyboard.pc_size"
         static let pcKeyboardOpacity = "nightjar.keyboard.pc_opacity"
         static let overlayPosition = "nightjar.stream.overlay_position"
+        static let controlCenterScale = "nightjar.stream.control_center_scale"
         static let invertScroll = "nightjar.controls.invert_scroll"
         static let triggerDeadzone = "nightjar.controls.trigger_deadzone"
         static let flipFaceButtons = "nightjar.controls.flip_face_buttons"
@@ -484,6 +522,10 @@ final class SettingsStore: ObservableObject {
     @Published var overlayPosition: OverlayPosition {
         didSet { defaults.set(overlayPosition.rawValue, forKey: Keys.overlayPosition) }
     }
+    /// Android `list_control_center_scale` (default Automatic).
+    @Published var controlCenterScale: ControlCenterScale {
+        didSet { defaults.set(controlCenterScale.rawValue, forKey: Keys.controlCenterScale) }
+    }
     @Published var triggerDeadzonePercent: Double {
         didSet { defaults.set(triggerDeadzonePercent, forKey: Keys.triggerDeadzone) }
     }
@@ -585,6 +627,7 @@ final class SettingsStore: ObservableObject {
         let kbo = defaults.object(forKey: Keys.pcKeyboardOpacity) as? Double ?? 90.0
         self.pcKeyboardOpacityPercent = min(max(kbo, 30.0), 100.0)
         self.overlayPosition = OverlayPosition(rawValue: defaults.string(forKey: Keys.overlayPosition) ?? "") ?? .topLeft
+        self.controlCenterScale = ControlCenterScale(rawValue: defaults.string(forKey: Keys.controlCenterScale) ?? "") ?? .auto
         self.flipFaceButtons = defaults.bool(forKey: Keys.flipFaceButtons)
         self.gamepadQuitCombo = GamepadQuitCombo(rawValue: defaults.string(forKey: Keys.gamepadQuitCombo) ?? "") ?? .off
         self.vibrateOnScreenControls = defaults.object(forKey: Keys.oscVibrate) as? Bool ?? true
@@ -671,6 +714,7 @@ final class SettingsStore: ObservableObject {
             triggerDeadzonePercent: triggerDeadzonePercent,
             mouseSpeedPercent: mouseSpeedPercent,
             overlayPosition: overlayPosition,
+            controlCenterScale: controlCenterScale,
             pcKeyboardSizePercent: pcKeyboardSizePercent,
             pcKeyboardOpacityPercent: pcKeyboardOpacityPercent,
             micGainPercent: micGainPercent,
@@ -702,6 +746,7 @@ final class SettingsStore: ObservableObject {
         triggerDeadzonePercent = 2.0
         mouseSpeedPercent = 100.0
         overlayPosition = .topLeft
+        controlCenterScale = .auto
         pcKeyboardSizePercent = 50.0
         pcKeyboardOpacityPercent = 90.0
         micGainPercent = 100.0

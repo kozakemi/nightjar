@@ -74,7 +74,7 @@ struct SettingsView: View {
                         displaySection
                     }
 
-                    if matches("Streaming", "Performance", "Overlay", "Recover", "Reconnect") {
+                    if matches("Streaming", "Performance", "Overlay", "Recover", "Reconnect", "Control Center", "Size") {
                         streamingSection
                     }
                 }
@@ -866,6 +866,23 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.menu)
                         .tint(NightjarTheme.moonInk)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        pickerRow("Control Center size") {
+                            Picker("Control Center size", selection: $settings.controlCenterScale) {
+                                ForEach(ControlCenterScale.allCases) { scale in
+                                    Text(scale.label).tag(scale)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(NightjarTheme.moonInk)
+                        }
+                        Text("Adjusts the size of the in-stream Control Center without scaling the game video. Automatic uses the default size.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
                     }
 
                     Divider().overlay(NightjarTheme.hairline)

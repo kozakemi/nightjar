@@ -126,6 +126,7 @@ struct ControlCenterView: View {
                     )
             )
             .contentShape(RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous))
+            .scaleEffect(effective.controlCenterScale.multiplier)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }

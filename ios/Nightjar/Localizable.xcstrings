@@ -974,6 +974,101 @@
         }
       }
     },
+    "Adjusts the size of the in-stream Control Center without scaling the game video. Automatic uses the default size.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusts the size of the in-stream Control Center without scaling the game video. Automatic uses the default size."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passt die Größe des Kontrollzentrums im Stream an, ohne das Spielvideo zu skalieren. Automatisch verwendet die Standardgröße."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta el tamaño del Centro de control en el stream sin escalar el vídeo del juego. Automático usa el tamaño predeterminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste la taille du Centre de contrôle en flux sans redimensionner la vidéo du jeu. Automatique utilise la taille par défaut."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regola la dimensione del Centro di controllo in streaming senza scalare il video di gioco. Automatico usa la dimensione predefinita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲーム映像を拡大縮小せずにストリーム内のコントロールセンターのサイズを調整します。自動では既定サイズになります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 영상을 확대·축소하지 않고 스트림 내 제어 센터 크기를 조절합니다. 자동은 기본 크기를 사용합니다."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostosowuje rozmiar Centrum sterowania w trakcie strumienia bez skalowania obrazu gry. Automatycznie używa rozmiaru domyślnego."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta o tamanho da Central de Controle na transmissão sem redimensionar o vídeo do jogo. Automático usa o tamanho padrão."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настраивает размер Пункта управления во время стрима без масштабирования видео игры. Автоматически использует размер по умолчанию."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oyun videosunu ölçeklemeden yayın içi Denetim Merkezi boyutunu ayarlar. Otomatik varsayılan boyutu kullanır."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Налаштовує розмір Центру керування під час стріму без масштабування відео гри. Автоматично використовує стандартний розмір."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều chỉnh kích thước Trung tâm điều khiển trong luồng mà không thu phóng video game. Tự động dùng kích thước mặc định."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整串流内控制中心的大小，不缩放游戏画面。自动模式将使用默认大小。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調整串流內控制中心的大小，不縮放遊戲畫面。自動模式將使用預設大小。"
+          }
+        }
+      }
+    },
     "All": {
       "extractionState": "manual",
       "localizations": {
@@ -3713,6 +3808,101 @@
           "stringUnit": {
             "state": "translated",
             "value": "繼續遊玩"
+          }
+        }
+      }
+    },
+    "Control Center size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control Center size"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größe des Kontrollzentrums"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño del Centro de control"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille du Centre de contrôle"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensione Centro di controllo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントロールセンターのサイズ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제어 센터 크기"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozmiar Centrum sterowania"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamanho da Central de Controle"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер Пункта управления"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denetim Merkezi boyutu"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмір Центру керування"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kích thước Trung tâm điều khiển"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制中心大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制中心大小"
           }
         }
       }
