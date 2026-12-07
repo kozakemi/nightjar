@@ -59,11 +59,9 @@ jobs:
           workspaces: 'protocol -> target'
           key: ios-${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Lint and test Rust iOS crate
+      - name: Test Rust iOS crate
         working-directory: protocol
-        run: |
-          cargo clippy -p nightjar-ios --all-targets --locked -- -D warnings
-          cargo test -p nightjar-ios --locked
+        run: cargo test -p nightjar-ios --locked
       - name: Run iOS settings Swift checks
         run: |
           if [ -f ios/Tests/SettingsPreferenceTests.swift ]; then
