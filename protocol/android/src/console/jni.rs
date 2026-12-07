@@ -23,6 +23,13 @@ use serde_json::{json, Value};
 use crate::http::{jbool, new_jstring, ok_json};
 use crate::slab::Slab;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarConsoleJni_homeHeroSource(
+    _env: JNIEnv, _class: JClass, continue_count: jint, favourite_count: jint,
+) -> jint {
+    nightjar_policy::console::home_hero_source(continue_count.max(0) as usize, favourite_count.max(0) as usize) as jint
+}
+
 pub(super) static REPOS: Slab<ConsoleEntry> = Slab::new();
 
 pub(super) struct ConsoleEntry {

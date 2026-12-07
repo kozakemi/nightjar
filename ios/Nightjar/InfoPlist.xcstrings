@@ -1,291 +1,327 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "NSLocalNetworkUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar finds and streams from PCs on your local network."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar findet PCs in deinem lokalen Netzwerk und streamt von ihnen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar busca PC en tu red local y transmite desde ellos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar détecte les PC sur votre réseau local et diffuse depuis ceux-ci."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar trova i PC sulla tua rete locale ed esegue lo streaming da essi."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar はローカルネットワーク上の PC を検出してストリーミングします。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar는 로컬 네트워크의 PC를 찾아 스트리밍합니다."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar wyszukuje komputery w sieci lokalnej i strumieniuje z nich obraz."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Nightjar encontra e transmite de PCs na sua rede local."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar находит ПК в вашей локальной сети и ведёт с них трансляцию."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar, yerel ağınızdaki PC'leri bulur ve yayın yapar."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar знаходить ПК у вашій локальній мережі та транслює з них."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar tìm và phát trực tuyến từ các PC trên mạng cục bộ của bạn."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 会查找你本地网络上的电脑并进行串流。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 會尋找你區域網路上的電腦並進行串流。"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nightjar"
           }
         }
       }
     },
-    "NSCameraUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar uses the camera to scan pairing QR codes from your PC."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar verwendet die Kamera, um Kopplungs-QR-Codes von deinem PC zu scannen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar usa la cámara para escanear códigos QR de emparejamiento de tu PC."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar utilise la caméra pour scanner les codes QR d'association de votre PC."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar usa la fotocamera per scansionare i codici QR di abbinamento dal tuo PC."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar は PC のペアリング用 QR コードをスキャンするためにカメラを使用します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar는 PC의 페어링 QR 코드를 스캔하기 위해 카메라를 사용합니다."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar używa kamery do skanowania kodów QR parowania z komputera."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Nightjar usa a câmera para escanear códigos QR de emparelhamento do seu PC."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar использует камеру для сканирования QR-кодов связывания с вашего ПК."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar, PC'nizdeki eşleştirme QR kodlarını taramak için kamerayı kullanır."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar використовує камеру для сканування QR-кодів сполучення з вашого ПК."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar sử dụng camera để quét mã QR ghép nối từ PC của bạn."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 使用相机扫描来自电脑的配对二维码。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 使用相機掃描來自電腦的配對 QR 碼。"
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nightjar"
           }
         }
       }
     },
-    "NSMicrophoneUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar sends your microphone audio to the PC during streaming."
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar verwendet die Kamera, um Kopplungs-QR-Codes von deinem PC zu scannen."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar sendet dein Mikrofonaudio während des Streams an den PC."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar uses the camera to scan pairing QR codes from your PC."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar envía el audio de tu micrófono al PC durante la transmisión."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar usa la cámara para escanear códigos QR de emparejamiento de tu PC."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar envoie l'audio de votre microphone au PC pendant la diffusion."
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar utilise la caméra pour scanner les codes QR d'association de votre PC."
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar invia l'audio del microfono al PC durante lo streaming."
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar usa la fotocamera per scansionare i codici QR di abbinamento dal tuo PC."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar はストリーミング中にマイク音声を PC に送信します。"
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar は PC のペアリング用 QR コードをスキャンするためにカメラを使用します。"
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar는 스트리밍 중에 마이크 오디오를 PC로 전송합니다."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar는 PC의 페어링 QR 코드를 스캔하기 위해 카메라를 사용합니다."
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar przesyła dźwięk z mikrofonu do komputera podczas strumieniowania."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar używa kamery do skanowania kodów QR parowania z komputera."
           }
         },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Nightjar envia o áudio do seu microfone para o PC durante a transmissão."
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Nightjar usa a câmera para escanear códigos QR de emparelhamento do seu PC."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar передаёт звук вашего микрофона на ПК во время трансляции."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar использует камеру для сканирования QR-кодов связывания с вашего ПК."
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar, yayın sırasında mikrofon sesinizi PC'ye gönderir."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar, PC'nizdeki eşleştirme QR kodlarını taramak için kamerayı kullanır."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar передає звук вашого мікрофона на ПК під час трансляції."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar використовує камеру для сканування QR-кодів сполучення з вашого ПК."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar gửi âm thanh micrô của bạn tới PC trong khi phát trực tuyến."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar sử dụng camera để quét mã QR ghép nối từ PC của bạn."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 会在串流期间将你的麦克风语音发送至电脑。"
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 使用相机扫描来自电脑的配对二维码。"
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nightjar 會在串流期間將你的麥克風語音傳送至電腦。"
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 使用相機掃描來自電腦的配對 QR 碼。"
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Privacy - Face ID Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nightjar uses Face ID to unlock the app when PIN lock is enabled."
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar findet PCs in deinem lokalen Netzwerk und streamt von ihnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar finds and streams from PCs on your local network."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar busca PC en tu red local y transmite desde ellos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar détecte les PC sur votre réseau local et diffuse depuis ceux-ci."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar trova i PC sulla tua rete locale ed esegue lo streaming da essi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar はローカルネットワーク上の PC を検出してストリーミングします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar는 로컬 네트워크의 PC를 찾아 스트리밍합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar wyszukuje komputery w sieci lokalnej i strumieniuje z nich obraz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Nightjar encontra e transmite de PCs na sua rede local."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar находит ПК в вашей локальной сети и ведёт с них трансляцию."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar, yerel ağınızdaki PC'leri bulur ve yayın yapar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar знаходить ПК у вашій локальній мережі та транслює з них."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar tìm và phát trực tuyến từ các PC trên mạng cục bộ của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 会查找你本地网络上的电脑并进行串流。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 會尋找你區域網路上的電腦並進行串流。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar sendet dein Mikrofonaudio während des Streams an den PC."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar sends your microphone audio to the PC during streaming."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar envía el audio de tu micrófono al PC durante la transmisión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar envoie l'audio de votre microphone au PC pendant la diffusion."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar invia l'audio del microfono al PC durante lo streaming."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar はストリーミング中にマイク音声を PC に送信します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar는 스트리밍 중에 마이크 오디오를 PC로 전송합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar przesyła dźwięk z mikrofonu do komputera podczas strumieniowania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Nightjar envia o áudio do seu microfone para o PC durante a transmissão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar передаёт звук вашего микрофона на ПК во время трансляции."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar, yayın sırasında mikrofon sesinizi PC'ye gönderir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar передає звук вашого мікрофона на ПК під час трансляції."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar gửi âm thanh micrô của bạn tới PC trong khi phát trực tuyến."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 会在串流期间将你的麦克风语音发送至电脑。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nightjar 會在串流期間將你的麥克風語音傳送至電腦。"
           }
         }
       }
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }

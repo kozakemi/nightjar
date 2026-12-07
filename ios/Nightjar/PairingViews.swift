@@ -1,3 +1,4 @@
+import NightjarCore
 import AVFoundation
 import SwiftUI
 
@@ -79,7 +80,7 @@ struct AddHostView: View {
             }
             .navigationTitle("Add PC")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -87,7 +88,7 @@ struct AddHostView: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
         .sheet(isPresented: $scanningQR) {
             QRScannerSheet { scanned in
                 scanningQR = false
@@ -132,7 +133,7 @@ struct AddHostView: View {
     }
 }
 
-/// Mirrors `dialog_pairing_pin.xml` + `PinSlots` in Obsidian Ruby styling.
+/// Mirrors the Android pairing cinema body and PIN slots.
 struct PairView: View {
     let host: HostSummary
     @EnvironmentObject private var store: HostStore
@@ -147,71 +148,85 @@ struct PairView: View {
         NavigationStack {
             ZStack {
                 NightjarStageBackdrop()
-                VStack(spacing: 22) {
-                    Text("Enter this PIN on \(host.entry.name)")
-                        .font(.headline)
-                        .foregroundStyle(NightjarTheme.label)
-                        .multilineTextAlignment(.center)
+                ScrollView {
+                    VStack(spacing: 22) {
+                        Text(host.entry.name)
+                            .font(.title3.weight(.semibold))
+                            .lineLimit(2)
+                            .foregroundStyle(NightjarTheme.label)
+                            .multilineTextAlignment(.center)
 
-                    // Mirrors Android's `PinSlots`
-                    HStack(spacing: 12) {
-                        ForEach(Array(pin.enumerated()), id: \.offset) { _, ch in
-                            Text(String(ch))
-                                .font(.system(size: 36, weight: .bold, design: .monospaced))
-                                .foregroundStyle(NightjarTheme.label)
-                                .frame(width: 58, height: 72)
+                        // Mirrors Android's `PinSlots`
+                        HStack(spacing: 12) {
+                            ForEach(Array(pin.enumerated()), id: \.offset) { _, ch in
+                                Text(String(ch))
+                                    .font(.system(size: 36, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(NightjarTheme.label)
+                                    .frame(maxWidth: 58)
+                                    .frame(height: 72)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .fill(NightjarTheme.surfaceHigh)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .strokeBorder(NightjarTheme.rubyHairline, lineWidth: 1.5)
+                                    )
+                            }
+                        }
+                        .environment(\.layoutDirection, .leftToRight)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("PIN"))
+                        .accessibilityValue(pin.map(String.init).joined(separator: " "))
+
+                        Text("Enter this PIN in the PC’s web UI, usually on its PIN or pairing page.")
+                            .font(.body)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                            .multilineTextAlignment(.center)
+
+                        if busy {
+                            HStack(spacing: 10) {
+                                ProgressView().tint(NightjarTheme.moonInk)
+                                Text("Waiting for PIN entry on \(host.entry.name)…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(NightjarTheme.labelSecondary)
+                            }
+                        }
+
+                        if let error {
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(NightjarTheme.dangerText)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(NightjarTheme.surfaceHigh)
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(NightjarTheme.dangerSoftFill)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .strokeBorder(NightjarTheme.rubyHairline, lineWidth: 1.5)
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(NightjarTheme.dangerBorder, lineWidth: 1)
                                 )
+
+                            Button {
+                                pin = String(format: "%04d", Int.random(in: 0...9999))
+                                attempt += 1
+                            } label: {
+                                Label("Try Again", systemImage: "arrow.clockwise")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(RubyPlayButtonStyle())
                         }
+
                     }
-
-                    if busy {
-                        HStack(spacing: 10) {
-                            ProgressView().tint(NightjarTheme.moonInk)
-                            Text("Waiting for PIN entry on \(host.entry.name)…")
-                                .font(.subheadline)
-                                .foregroundStyle(NightjarTheme.labelSecondary)
-                        }
-                    }
-
-                    if let error {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(NightjarTheme.dangerText)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(NightjarTheme.dangerSoftFill)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(NightjarTheme.dangerBorder, lineWidth: 1)
-                            )
-
-                        Button {
-                            pin = String(format: "%04d", Int.random(in: 0...9999))
-                            attempt += 1
-                        } label: {
-                            Label("Try Again", systemImage: "arrow.clockwise")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(RubyPlayButtonStyle())
-                    }
-
-                    Spacer()
+                    .frame(maxWidth: 480)
+                    .frame(maxWidth: .infinity)
+                    .padding(24)
                 }
-                .padding(24)
             }
             .navigationTitle("Pair PC")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -231,7 +246,7 @@ struct PairView: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 }
 
@@ -273,7 +288,7 @@ private struct QRScannerSheet: View {
             }
             .navigationTitle("Scan QR code")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -281,7 +296,7 @@ private struct QRScannerSheet: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 }
 
@@ -369,5 +384,63 @@ private struct QRScannerRepresentable: UIViewControllerRepresentable {
             handled = true
             onCode?(value)
         }
+    }
+}
+
+/// Mirrors the host-provided OTP dialog; ordinary PIN pairing keeps the cinema sheet.
+struct PairingMethodView: View {
+    let host: HostSummary
+    @EnvironmentObject private var store: HostStore
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var offered: Bool?
+    @State private var regular = false
+    @State private var pin = ""
+    @State private var passphrase = ""
+    @State private var busy = false
+    @State private var error: String?
+    var body: some View {
+        Group {
+            if offered == false || regular { PairView(host: host) }
+            else {
+                NavigationStack {
+                    Form {
+                        if offered == nil { ProgressView("Checking PC capabilities…") }
+                        else {
+                            Section {
+                                Text("Enter the one-time PIN and passphrase shown by your PC.")
+                                SecureField("One-time PIN", text: $pin).keyboardType(.numberPad)
+                                SecureField("Passphrase", text: $passphrase)
+                            }
+                            Section {
+                                Button("Pair PC") { Task { await pair() } }.disabled(busy || pin.isEmpty)
+                                Button("Show PIN on this device") { regular = true }.disabled(busy)
+                                if busy { ProgressView("Pairing…") }
+                                if let error { Text(error).foregroundStyle(NightjarTheme.dangerText) }
+                            }
+                        }
+                    }.scrollContentBackground(.hidden).background { NightjarStageBackdrop() }
+                        .navigationTitle("Pair PC").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                }
+            }
+        }
+        .tint(NightjarTheme.moonInk)
+        .task {
+            guard let rawHandle = store.rawHandle else { offered = false; return }
+            let handle = UInt(bitPattern: rawHandle), uuid = host.id
+            offered = await Task.detached { nightjar_ios_hosts_pairing_otp_offered(OpaquePointer(bitPattern: handle), uuid) }.value
+        }
+    }
+    private func pair() async {
+        guard let rawHandle = store.rawHandle else { return }
+        busy = true; error = nil
+        let handle = UInt(bitPattern: rawHandle), uuid = host.id, pin = pin, passphrase = passphrase
+        let result: String? = await Task.detached {
+            guard let raw = nightjar_ios_hosts_pair_otp(OpaquePointer(bitPattern: handle), uuid, pin, passphrase) else { return nil }
+            defer { nightjar_ios_string_free(raw) }; return String(cString: raw)
+        }.value
+        busy = false
+        if let result { error = result } else { store.refresh(); dismiss() }
     }
 }

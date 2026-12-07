@@ -44,7 +44,7 @@ struct GameCoverCard: View {
                     if app.hdrSupported {
                         Text("HDR")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(NightjarTheme.label)
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Color.black.opacity(0.65)))
@@ -173,7 +173,7 @@ struct HostAppsView: View {
         }
         .navigationTitle(store.displayName(for: host))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
         .task {
             await store.loadApps(for: host.id)
         }
@@ -263,7 +263,7 @@ struct GameDetailView: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
         .onAppear {
             store.loadCoverIfNeeded(hostUuid: selection.host.id, appId: currentApp.id)
         }
@@ -449,6 +449,7 @@ struct GameDetailView: View {
         if hasHost {
             return "Using \(store.displayName(for: selection.host)) settings"
         }
+        if let profile = settings.activeProfile { return "Using profile \(profile.name)" }
         return "Using global defaults"
     }
 
@@ -747,7 +748,7 @@ struct StreamView: View {
             }
 
             // Launch Curtain: cover art, ambient backdrop, orbital ring, stage text, and Cancel.
-            if !controller.isReceivingVideo && (controller.errorMessage == nil || reconnecting) {
+            if (!controller.isReceivingVideo || controller.curtain?.down == true) && (controller.errorMessage == nil || reconnecting) {
                 launchCurtain
             }
 
@@ -1102,7 +1103,7 @@ struct StreamView: View {
                         ProgressView()
                             .tint(NightjarTheme.moonInk)
                             .scaleEffect(0.85)
-                        Text(reconnecting ? LocalizedStringKey("Reconnecting…") : LocalizedStringKey(controller.stageText))
+                        Text(reconnecting ? LocalizedStringKey("Reconnecting…") : LocalizedStringKey(controller.curtain?.stage ?? controller.stageText))
                             .font(.subheadline)
                             .foregroundStyle(NightjarTheme.labelSecondary)
                     }
@@ -1111,6 +1112,20 @@ struct StreamView: View {
 
                 Spacer()
 
+                if let attention = controller.curtain?.attention {
+                    VStack(spacing: 6) {
+                        Text(NSLocalizedString(attention.text, comment: "").replacingOccurrences(of: "{}", with: attention.launcher)).font(.headline)
+                        if !attention.title.isEmpty { Text(attention.title).font(.callout) }
+                    }
+                    .foregroundStyle(NightjarTheme.label)
+                    .padding(16).glassSurface(cornerRadius: NightjarTheme.radiusGroup)
+                }
+                if controller.curtain?.dismissible == true {
+                    Button("Show PC screen") {
+                        let notify = controller.updateCurtain(action: 2)
+                        if notify { Task { _ = try? await store.hostPage(uuid: selection.host.id, request: ["op": "curtain_dismiss"]) } }
+                    }.buttonStyle(RubyPlayButtonStyle())
+                }
                 Button("Cancel") {
                     userDisconnected = true
                     controller.stop()

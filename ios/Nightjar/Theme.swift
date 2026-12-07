@@ -1,16 +1,11 @@
 import SwiftUI
 import UIKit
+import Observation
 
-enum AppThemeMode: String, CaseIterable, Identifiable, Codable {
-    case dark = "dark"
-    case light = "light"
-    case oled = "oled"
-    case highContrast = "high_contrast"
-
-    var id: String { rawValue }
-
+extension AppThemeMode {
     var label: LocalizedStringKey {
         switch self {
+        case .system: return "Follow system"
         case .dark: return "Dark"
         case .light: return "Light"
         case .oled: return "OLED Black"
@@ -18,14 +13,34 @@ enum AppThemeMode: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var colorScheme: ColorScheme {
-        self == .light ? .light : .dark
-    }
+
+}
+
+/// Observation invalidates every view that reads a palette token, including presented sheets.
+/// This avoids rebuilding navigation with .id when an appearance changes.
+@Observable
+private final class ThemeAppearance {
+    var preference: AppThemeMode = .system
+    var systemIsDark = UITraitCollection.current.userInterfaceStyle == .dark
 }
 
 /// Nightjar 7.0 "Obsidian Ruby" design tokens (`design/tokens.json`), supporting Dark, Light, OLED, and High Contrast.
 enum NightjarTheme {
-    nonisolated(unsafe) static var mode: AppThemeMode = .dark
+    nonisolated(unsafe) private static let appearance = ThemeAppearance()
+
+    static var preference: AppThemeMode {
+        get { appearance.preference }
+        set { appearance.preference = newValue }
+    }
+
+    static var systemIsDark: Bool {
+        get { appearance.systemIsDark }
+        set { appearance.systemIsDark = newValue }
+    }
+
+    static var mode: ResolvedAppTheme {
+        appearance.preference.resolved(systemIsDark: appearance.systemIsDark)
+    }
 
     // Surfaces
     static var canvas: Color {
@@ -266,12 +281,26 @@ extension UIImage {
 
 /// Dark obsidian stage with dynamic cover-art ambient glow (`BackdropView` / `sky.*`).
 struct NightjarStageBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var accentColor: Color? = nil
+    var artwork: UIImage? = nil
 
     var body: some View {
         let glow = accentColor ?? NightjarTheme.moon
         ZStack(alignment: .top) {
             NightjarTheme.canvas
+            if let artwork {
+                Color.clear
+                    .frame(height: 660)
+                    .overlay {
+                        Image(uiImage: artwork).resizable().scaledToFill()
+                    }
+                    .clipped()
+                    .blur(radius: 60)
+                    .opacity(NightjarTheme.mode == .light ? 0.5 : 0.22)
+                    .mask(LinearGradient(colors: [.white, .white, .clear], startPoint: .top, endPoint: .bottom))
+                    .accessibilityHidden(true)
+            }
             RadialGradient(
                 colors: [
                     glow.opacity(NightjarTheme.mode == .light ? 0.16 : 0.22),
@@ -283,7 +312,7 @@ struct NightjarStageBackdrop: View {
                 endRadius: 480
             )
             .frame(height: 540)
-            .animation(.easeInOut(duration: 0.18), value: accentColor != nil)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: accentColor != nil)
         }
         .ignoresSafeArea()
     }
@@ -291,14 +320,15 @@ struct NightjarStageBackdrop: View {
 
 /// Smoked glass capsule/panel surface matching Android's `GlassSurface`.
 struct GlassSurfaceModifier: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(NightjarTheme.glassFill)
-                    .background(.ultraThinMaterial.opacity(NightjarTheme.mode == .highContrast ? 0 : 0.45),
+                    .fill(reduceTransparency ? NightjarTheme.surfaceHigh : NightjarTheme.glassFill)
+                    .background(.ultraThinMaterial.opacity(NightjarTheme.mode == .highContrast || reduceTransparency ? 0 : 0.45),
                                 in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             )
             .overlay(

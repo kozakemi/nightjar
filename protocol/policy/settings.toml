@@ -1,9 +1,10 @@
-# Canonical declarative catalog of Nightjar client settings (Android + Desktop).
+# Canonical declarative catalog of Nightjar client settings (Android + Desktop + iOS).
 # Parsed with Python stdlib `tomllib` by `client/scripts/generate-settings.py`.
 # Generates:
 #   - `client/protocol/policy/src/settings_catalog_gen.rs`
 #   - `client/protocol/desktop-config/src/config/defaults_gen.rs`
 #   - `client/app/src/main/java/com/limelight/preferences/SettingsCatalogGen.java`
+#   - `client/ios/Nightjar/SettingsCatalogGen.swift`
 #   - `client/docs/settings.md` (between generated markers)
 
 [constants]
@@ -4779,3 +4780,348 @@ rust_type = "bool"
 default_expr = "false"
 scope = "global"
 override_allowed = false
+
+# ---------- iOS preferences ----------
+# Preserve the shipped iOS keys and defaults. Platform enums stay in Swift;
+# these entries select their defaults and bound supported numeric controls.
+
+[[ios_setting]]
+name = "resolution"
+key = "nightjar.stream.resolution"
+kind = "choice"
+default = "fhd1080"
+swift_type = "StreamResolution"
+
+[[ios_setting]]
+name = "frameRate"
+key = "nightjar.stream.fps"
+kind = "choice"
+default = "fps60"
+swift_type = "StreamFrameRate"
+
+[[ios_setting]]
+name = "bitrateMbps"
+key = "nightjar.stream.bitrate_mbps"
+kind = "number"
+default = 20.0
+min = 5
+max = 150
+step = 5
+
+[[ios_setting]]
+name = "codec"
+key = "nightjar.stream.codec"
+kind = "choice"
+default = "auto"
+swift_type = "StreamCodec"
+
+[[ios_setting]]
+name = "hdrEnabled"
+key = "nightjar.stream.hdr"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "muteAudioByDefault"
+key = "nightjar.audio.mute_default"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "playAudioOnPC"
+key = "nightjar.audio.play_on_pc"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "trackpadSensitivity"
+key = "nightjar.controls.trackpad_sensitivity"
+kind = "number"
+default = 1.4
+min = 0.5
+max = 3
+step = 0.1
+
+[[ios_setting]]
+name = "invertScroll"
+key = "nightjar.controls.invert_scroll"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "onScreenController"
+key = "nightjar.controls.on_screen_controller"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "onScreenControllerOpacity"
+key = "nightjar.controls.on_screen_controller_opacity"
+kind = "number"
+default = 0.75
+min = 0.25
+max = 1
+step = 0.05
+
+[[ios_setting]]
+name = "showPerformanceOverlay"
+key = "nightjar.video.performance_overlay"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "autoRecoverStream"
+key = "nightjar.stream.auto_recover"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "touchMode"
+key = "nightjar.controls.touch_mode"
+kind = "choice"
+default = "trackpad"
+swift_type = "TouchMode"
+
+[[ios_setting]]
+name = "enableHaptics"
+key = "nightjar.controls.haptics"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "yuv444"
+key = "nightjar.video.yuv444"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "scaleMode"
+key = "nightjar.video.scale_mode"
+kind = "choice"
+default = "fit"
+swift_type = "StreamScaleMode"
+
+[[ios_setting]]
+name = "sharpness"
+key = "nightjar.video.sharpness"
+kind = "choice"
+default = "off"
+swift_type = "StreamSharpness"
+
+[[ios_setting]]
+name = "audioLayout"
+key = "nightjar.audio.layout"
+kind = "choice"
+default = "stereo"
+swift_type = "AudioLayout"
+
+[[ios_setting]]
+name = "useExternalDisplay"
+key = "nightjar.video.external_display"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "streamOrientation"
+key = "nightjar.video.orientation"
+kind = "choice"
+default = "auto"
+swift_type = "StreamOrientationMode"
+
+[[ios_setting]]
+name = "stickDeadzonePercent"
+key = "nightjar.controls.stick_deadzone"
+kind = "number"
+default = 5.0
+min = 0
+max = 30
+step = 1
+
+[[ios_setting]]
+name = "mouseSpeedPercent"
+key = "nightjar.controls.mouse_speed"
+kind = "number"
+default = 100.0
+min = 25
+max = 400
+step = 5
+
+[[ios_setting]]
+name = "micGainPercent"
+key = "nightjar.audio.mic_gain"
+kind = "number"
+default = 100.0
+min = 25
+max = 400
+step = 5
+
+[[ios_setting]]
+name = "micVoiceProcessing"
+key = "nightjar.audio.mic_voice_processing"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "pcKeyboardSizePercent"
+key = "nightjar.keyboard.pc_size"
+kind = "number"
+default = 50.0
+min = 30
+max = 70
+step = 5
+
+[[ios_setting]]
+name = "pcKeyboardOpacityPercent"
+key = "nightjar.keyboard.pc_opacity"
+kind = "number"
+default = 90.0
+min = 30
+max = 100
+step = 5
+
+[[ios_setting]]
+name = "overlayPosition"
+key = "nightjar.stream.overlay_position"
+kind = "choice"
+default = "topLeft"
+swift_type = "OverlayPosition"
+
+[[ios_setting]]
+name = "controlCenterScale"
+key = "nightjar.stream.control_center_scale"
+kind = "choice"
+default = "auto"
+swift_type = "ControlCenterScale"
+
+[[ios_setting]]
+name = "triggerDeadzonePercent"
+key = "nightjar.controls.trigger_deadzone"
+kind = "number"
+default = 2.0
+min = 0
+max = 30
+step = 1
+
+[[ios_setting]]
+name = "flipFaceButtons"
+key = "nightjar.controls.flip_face_buttons"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "gamepadQuitCombo"
+key = "nightjar.controls.gamepad_quit_combo"
+kind = "choice"
+default = "off"
+swift_type = "GamepadQuitCombo"
+
+[[ios_setting]]
+name = "vibrateOnScreenControls"
+key = "nightjar.controls.osc_vibrate"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "autoHideOnScreenControls"
+key = "nightjar.controls.osc_auto_hide"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "themeMode"
+key = "nightjar.app.theme"
+kind = "choice"
+default = "system"
+swift_type = "AppThemeMode"
+
+[[ios_setting]]
+name = "startScreen"
+key = "nightjar.app.start_screen"
+kind = "choice"
+default = "auto"
+swift_type = "StartScreenMode"
+
+[[ios_setting]]
+name = "homeViewLayout"
+key = "nightjar.home.view_layout"
+kind = "choice"
+default = "grid"
+swift_type = "HomeViewLayout"
+
+[[ios_setting]]
+name = "homeGroup"
+key = "nightjar.home.group"
+kind = "choice"
+default = "none"
+swift_type = "HomeGrouping"
+
+[[ios_setting]]
+name = "homeSort"
+key = "nightjar.home.sort"
+kind = "choice"
+default = "title"
+swift_type = "HomeSorting"
+
+[[ios_setting]]
+name = "homeOrder"
+key = "nightjar.home.order"
+kind = "choice"
+default = "ascending"
+swift_type = "HomeOrdering"
+
+[[ios_setting]]
+name = "homeCardSize"
+key = "nightjar.home.card_size"
+kind = "choice"
+default = "medium"
+swift_type = "HomeCardSize"
+
+[[ios_setting]]
+name = "homeSetupCardDismissed"
+key = "nightjar.home.setup_dismissed"
+kind = "bool"
+default = false
+reset = false
+
+[[ios_setting]]
+name = "settingsMoreExpanded"
+key = "nightjar.settings.more_expanded"
+kind = "bool"
+default = false
+reset = false
+
+[[ios_setting]]
+name = "consoleHomeEnabled"
+help = "Shows a featured game and shelves for recent and favorite games. Turn it off to go straight to the library."
+key = "nightjar.home.console_enabled"
+kind = "bool"
+default = true
+
+[[ios_setting]]
+name = "automaticBitrate"
+help = "Chooses a starting bitrate for the resolution and frame rate. Turn it off to choose a fixed rate for your connection."
+key = "nightjar.video.automatic_bitrate"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "fullColorRange"
+help = "Requests the full video color range. Change this only when the PC and display are configured for matching levels."
+key = "nightjar.video.full_range"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "sdrTenBit"
+help = "Reduces color banding in SDR with a 10-bit HEVC or AV1 stream. Leave it off if the PC or decoder cannot supply 10-bit video."
+key = "nightjar.video.sdr_ten_bit"
+kind = "bool"
+default = false
+
+[[ios_setting]]
+name = "networkGrace"
+help = "Keeps the session alive through a longer network interruption. A longer wait delays reporting a connection that is gone."
+key = "nightjar.stream.network_grace"
+kind = "choice"
+swift_type = "NetworkGrace"
+default = "off"

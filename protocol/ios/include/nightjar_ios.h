@@ -12,6 +12,20 @@ extern "C" {
 /* Engine version as a static NUL-terminated string; do not free. */
 const char *nightjar_ios_version(void);
 
+/* Shared UI policy. Tabs are JSON [{key, title}] in presentation order;
+ * release with nightjar_ios_string_free. Viewport sizes are in logical points. */
+char *nightjar_ios_control_center_tabs(void);
+/* Home view choices and grouped/sorted rows; JSON, release with nightjar_ios_string_free. */
+char *nightjar_ios_home_view(const char *request);
+/* 0 = library, 1 = continue, 2 = favourites. */
+uint8_t nightjar_ios_home_hero_source(uint32_t continue_count, uint32_t favourite_count);
+/* Automatic starting bitrate in Kbps, as used by stream startup. */
+uint32_t nightjar_ios_default_bitrate(uint32_t width, uint32_t height, uint32_t fps);
+/* Shared shortcut parser/editor. JSON reply; release with nightjar_ios_string_free. */
+char *nightjar_ios_shortcuts(const char *request);
+char *nightjar_ios_button_map(const char *raw);
+bool nightjar_ios_control_center_is_dock(float width, float height, bool tablet);
+
 /* Host registry. Strings returned as char * are JSON owned by the caller:
  * release them with nightjar_ios_string_free. */
 typedef struct NightjarHosts NightjarHosts;
@@ -19,6 +33,13 @@ typedef struct NightjarHosts NightjarHosts;
 NightjarHosts *nightjar_ios_hosts_open(const char *config_dir);
 void nightjar_ios_hosts_free(NightjarHosts *hosts);
 void nightjar_ios_string_free(char *string);
+/* Capability-gated host page request; blocks off the UI thread. JSON reply; free it. */
+typedef struct NightjarUiCancel NightjarUiCancel;
+NightjarUiCancel *nightjar_ios_host_cancel_new(void);
+void nightjar_ios_host_cancel(const NightjarUiCancel *cancel);
+double nightjar_ios_host_progress(const NightjarUiCancel *cancel);
+void nightjar_ios_host_cancel_free(NightjarUiCancel *cancel);
+char *nightjar_ios_host_ui(const NightjarHosts *hosts, const char *uuid, const char *request, const NightjarUiCancel *cancel);
 char *nightjar_ios_hosts_snapshots(const NightjarHosts *hosts);
 void nightjar_ios_hosts_start_polling(const NightjarHosts *hosts);
 void nightjar_ios_hosts_stop_polling(const NightjarHosts *hosts);
@@ -26,6 +47,8 @@ char *nightjar_ios_hosts_add(const NightjarHosts *hosts, const char *entry_json)
 char *nightjar_ios_hosts_add_address(const NightjarHosts *hosts, const char *address, uint16_t port);
 /* NULL on success, else a message to show. Blocks: call off the main thread. */
 char *nightjar_ios_hosts_pair(const NightjarHosts *hosts, const char *uuid, const char *pin);
+bool nightjar_ios_hosts_pairing_otp_offered(const NightjarHosts *hosts, const char *uuid);
+char *nightjar_ios_hosts_pair_otp(const NightjarHosts *hosts, const char *uuid, const char *pin, const char *passphrase);
 /* Adds and pairs a PC from a rubylight://pair?... URI; NULL on success, else an error message. */
 char *nightjar_ios_hosts_pair_uri(const NightjarHosts *hosts, const char *uri);
 /* Sends Wake-on-LAN magic packets for a known PC; NULL on success, else an error message. */
@@ -92,9 +115,13 @@ NightjarStream *nightjar_ios_stream_start(
     bool av1_supported,
     int32_t audio_channels,
     bool play_local_audio,
+    const char *options_json, /* optional JSON: automatic_bitrate/full_range/sdr_ten_bit/network_grace_ms */
     NightjarStreamCallbacks callbacks
 );
 void nightjar_ios_stream_stop(NightjarStream *stream);
+/* Shared curtain state JSON. action: 0 poll, 1 first picture, 2 dismiss locally. Free reply. */
+char *nightjar_ios_stream_doctor(const NightjarStream *stream, const char *host_json);
+char *nightjar_ios_stream_curtain(const NightjarStream *stream, uint8_t action);
 void nightjar_ios_stream_send_microphone(const NightjarStream *stream, const uint8_t *opus_data, size_t len);
 
 typedef struct NightjarStreamStats {
@@ -130,6 +157,8 @@ void nightjar_ios_stream_send_touch(
 );
 void nightjar_ios_stream_send_keyboard(const NightjarStream *stream, uint16_t key_code, bool down, uint8_t modifiers, uint8_t flags);
 void nightjar_ios_stream_send_text(const NightjarStream *stream, const char *text);
+uint32_t nightjar_ios_stream_mapped_buttons(const NightjarStream *stream, uint32_t buttons);
+void nightjar_ios_stream_set_button_map(const NightjarStream *stream, const char *raw);
 void nightjar_ios_stream_send_controller(
     const NightjarStream *stream,
     uint16_t number,

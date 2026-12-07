@@ -25,6 +25,16 @@ impl ButtonMap {
         flags
     }
 
+    /// Maps a simultaneous wire button snapshot without re-mapping a generated target.
+    /// In particular, swapping A/B preserves both buttons when they are held together.
+    pub fn apply_flags(&self, buttons: u32) -> u32 {
+        let flag = |key| key_code_to_controller_flag(key, 0, false);
+        let cleared = self.mappings.keys().fold(buttons, |bits, source| bits & !flag(*source));
+        self.mappings.iter().fold(cleared, |bits, (source, target)| {
+            if buttons & flag(*source) != 0 { bits | flag(*target) } else { bits }
+        })
+    }
+
     pub fn serialize(&self) -> String {
         let mut out = String::new();
         for (k, v) in &self.mappings {
@@ -175,5 +185,21 @@ impl AxisMap {
             out.dpad[i] = target;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod wire_mapping_tests {
+    use super::*;
+    #[test]
+    fn simultaneous_swap_and_disabled_buttons_do_not_leak() {
+        let a = key_code_to_controller_flag(keycode::BUTTON_A, 0, false);
+        let b = key_code_to_controller_flag(keycode::BUTTON_B, 0, false);
+        let map = ButtonMap::deserialize(Some("96:97,97:96"));
+        assert_eq!(map.apply_flags(a), b);
+        assert_eq!(map.apply_flags(b), a);
+        assert_eq!(map.apply_flags(a | b), a | b);
+        let disabled = ButtonMap::deserialize(Some("96:0"));
+        assert_eq!(disabled.apply_flags(a | b), b);
     }
 }

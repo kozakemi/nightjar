@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Mirrors Android's `PcView` (`activity_pc_view.xml` + `console_card_host.xml`).
+/// Mirrors Android's `PcView` + `PcGridAdapter` (`pc_grid_item.xml` / `pc_grid_card.xml`).
 struct PcsView: View {
     @EnvironmentObject private var store: HostStore
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -8,19 +8,28 @@ struct PcsView: View {
     var onAdd: () -> Void
     var onPair: (HostSummary) -> Void
     var onOpenApps: (HostSummary) -> Void
+    var onResume: (GameSelection) -> Void
 
     @State private var actionFeedback: String?
     @State private var pendingPower: (host: HostSummary, action: PcPowerAction)?
+    @State private var pendingUpdate: (host: HostSummary, version: String)?
     @State private var overrideScope: OverrideScope?
     @State private var renamingHost: HostSummary?
     @State private var renameDraft = ""
     @State private var showingHelp = false
+    @State private var toolsHost: HostSummary?
+    @State private var removingHost: HostSummary?
 
     private var filteredHosts: [HostSummary] {
-        guard !searchQuery.isEmpty else { return store.hosts }
-        return store.hosts.filter {
+        let base = searchQuery.isEmpty ? store.hosts : store.hosts.filter {
             store.displayName(for: $0).localizedCaseInsensitiveContains(searchQuery)
                 || $0.entry.name.localizedCaseInsensitiveContains(searchQuery)
+        }
+        return base.sorted { lhs, rhs in
+            let lg = store.rowState(for: lhs).group
+            let rg = store.rowState(for: rhs).group
+            if lg != rg { return lg < rg }
+            return store.displayName(for: lhs).localizedCaseInsensitiveCompare(store.displayName(for: rhs)) == .orderedAscending
         }
     }
 
@@ -38,23 +47,33 @@ struct PcsView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(filteredHosts) { host in
-                            let appCount = (store.appsByHost[host.id] ?? []).count
+                        ForEach(Array(filteredHosts.enumerated()), id: \.element.id) { index, host in
+                            let rowState = store.rowState(for: host)
+                            let runningApp = store.runningApp(for: host)
+                            let isLeading = index == 0 && (rowState == .running || rowState == .ready || rowState == .notPaired)
                             HostCard(
                                 host: host,
                                 displayName: store.displayName(for: host),
-                                appCount: appCount,
+                                rowState: rowState,
+                                runningApp: runningApp,
+                                isLeading: isLeading,
+                                isCompactWidth: sizeClass != .regular,
                                 onTap: {
-                                    if !host.paired {
-                                        onPair(host)
-                                    } else if host.isOnline {
+                                    switch rowState {
+                                    case .running, .ready:
                                         onOpenApps(host)
-                                    } else {
+                                    case .notPaired:
+                                        onPair(host)
+                                    case .offline:
                                         wakeHost(host)
+                                    case .waking, .checking:
+                                        break
                                     }
                                 },
+                                onResume: { resumeHost(host, cachedApp: runningApp) },
                                 onPair: { onPair(host) },
                                 onWake: { wakeHost(host) },
+                                onUpdateHost: { version in pendingUpdate = (host, version) },
                                 onSettings: {
                                     overrideScope = .host(uuid: host.entry.uuid, name: store.displayName(for: host))
                                 },
@@ -62,7 +81,7 @@ struct PcsView: View {
                                     renameDraft = store.displayName(for: host)
                                     renamingHost = host
                                 },
-                                onLinkTest: { runLinkTest(host) },
+                                onLinkTest: { toolsHost = host },
                                 onPower: { action in
                                     if action == .sleep {
                                         performPower(host, action: action)
@@ -70,7 +89,7 @@ struct PcsView: View {
                                         pendingPower = (host, action)
                                     }
                                 },
-                                onRemove: { store.remove(uuid: host.entry.uuid) }
+                                onRemove: { removingHost = host }
                             )
                         }
                     }
@@ -81,25 +100,18 @@ struct PcsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 10) {
                             ProgressView()
-                                .tint(NightjarTheme.moonInk)
+                                .tint(NightjarTheme.labelSecondary)
                                 .scaleEffect(0.8)
                             Text("Searching for PCs on your local network…")
                                 .font(.footnote)
                                 .foregroundStyle(NightjarTheme.labelSecondary)
                         }
-                        HStack(spacing: 16) {
-                            Button(action: onAdd) {
-                                Label("Add PC manually", systemImage: "plus.circle")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(NightjarTheme.moonInk)
-                            }
-                            Button {
-                                showingHelp = true
-                            } label: {
-                                Label("Connection help", systemImage: "questionmark.circle")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(NightjarTheme.labelSecondary)
-                            }
+                        Button {
+                            showingHelp = true
+                        } label: {
+                            Text("Connection help")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(NightjarTheme.moonInk)
                         }
                         .padding(.leading, 26)
                     }
@@ -110,6 +122,14 @@ struct PcsView: View {
                 }
             }
         }
+        .confirmationDialog("Remove PC?", isPresented: Binding(get: { removingHost != nil }, set: { if !$0 { removingHost = nil } }), titleVisibility: .visible) {
+            Button("Remove PC", role: .destructive) {
+                if let removingHost { store.remove(uuid: removingHost.id) }
+                removingHost = nil
+            }
+            Button("Cancel", role: .cancel) { removingHost = nil }
+        }
+        .sheet(item: $toolsHost) { HostToolsView(host: $0) }
         .sheet(item: $overrideScope) { scope in
             StreamOverrideSheet(scope: scope)
         }
@@ -162,6 +182,54 @@ struct PcsView: View {
                 Text(pending.action == .restart
                      ? "Restart \(name)?"
                      : "Shut down \(name)?")
+            }
+        }
+        .alert(
+            Text(pendingUpdate.map { LocalizedStringKey("Update the streaming app on \(store.displayName(for: $0.host)) to \($0.version)?") } ?? LocalizedStringKey("Update PC")),
+            isPresented: Binding(
+                get: { pendingUpdate != nil },
+                set: { if !$0 { pendingUpdate = nil } }
+            )
+        ) {
+            Button("Update") {
+                if let pending = pendingUpdate {
+                    pendingUpdate = nil
+                    installHostUpdate(pending.host, targetVersion: pending.version)
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingUpdate = nil }
+        } message: {
+            Text("The streaming app restarts to install it, and a stream from this device ends.")
+        }
+    }
+
+    private func resumeHost(_ host: HostSummary, cachedApp: GameApp?) {
+        if let app = cachedApp {
+            onResume(GameSelection(host: host, app: app))
+            return
+        }
+        Task {
+            await store.loadApps(for: host.id)
+            if let app = store.runningApp(for: host) {
+                onResume(GameSelection(host: host, app: app))
+            } else {
+                onOpenApps(host)
+            }
+        }
+    }
+
+    private func installHostUpdate(_ host: HostSummary, targetVersion: String) {
+        Task {
+            let name = store.displayName(for: host)
+            do {
+                let status = try await store.installHostUpdate(uuid: host.id)
+                if let err = status.error, !err.isEmpty {
+                    actionFeedback = err
+                } else {
+                    actionFeedback = String(localized: "The streaming app on \(name) is updating to \(targetVersion) and will come back on its own.")
+                }
+            } catch {
+                actionFeedback = error.localizedDescription
             }
         }
     }
@@ -245,117 +313,391 @@ struct PcsView: View {
     }
 }
 
-/// Mirrors `console_card_host.xml`: 72x96 thumbnail, title/subtitle/badge, and more menu.
+/// Mirrors Android's `pc_grid_item.xml` / `pc_grid_card.xml`: artwork, status dot + line, Rubylight version/update pill, primary action button, and three-dots menu.
 struct HostCard: View {
+    @EnvironmentObject private var store: HostStore
+    @State private var features = HostFeatures()
+    @State private var hostUpdateStatus: HostUpdateStatus?
+
     let host: HostSummary
     let displayName: String
-    let appCount: Int
+    let rowState: HostRowState
+    let runningApp: GameApp?
+    let isLeading: Bool
+    let isCompactWidth: Bool
     var onTap: () -> Void
+    var onResume: () -> Void
     var onPair: () -> Void
     var onWake: () -> Void
+    var onUpdateHost: (String) -> Void
     var onSettings: () -> Void
     var onRename: () -> Void
     var onLinkTest: () -> Void
     var onPower: (PcPowerAction) -> Void
     var onRemove: () -> Void
 
-    private var subtitleText: String {
-        if host.isOnline {
-            return appCount > 0
-                ? String(localized: "Online · \(appCount) games")
-                : String(localized: "Online")
+    private var statusText: String {
+        switch rowState {
+        case .running:
+            if let app = runningApp {
+                return app.name
+            }
+            return String(localized: "Playing a game")
+        case .ready:
+            return String(localized: "Online")
+        case .notPaired:
+            return String(localized: "Not paired")
+        case .waking:
+            return String(localized: "Waking…")
+        case .offline:
+            return String(localized: "Offline")
+        case .checking:
+            return String(localized: "Checking…")
         }
-        return appCount > 0
-            ? String(localized: "Offline · \(appCount) saved games")
-            : String(localized: "Offline")
+    }
+
+    private var statusDotColor: Color? {
+        switch rowState {
+        case .running, .ready: return NightjarTheme.ok
+        case .notPaired: return nil
+        case .waking, .offline, .checking: return NightjarTheme.offline
+        }
+    }
+
+    private var availableUpdate: (version: String, actionable: Bool)? {
+        if host.isOnline, let offered = hostUpdateStatus?.offeredVersion {
+            return (offered, true)
+        }
+        let current = features.hostVersion ?? host.cachedRubylightVersion
+        if let current,
+           let latest = store.latestRubylightVersion,
+           SemVer.isNewer(latest, than: current) {
+            return (latest, false)
+        }
+        return nil
+    }
+
+    private var actionTitle: LocalizedStringKey? {
+        switch rowState {
+        case .running: return "Resume"
+        case .ready: return "Open"
+        case .notPaired: return "Pair"
+        case .offline: return "Wake up"
+        case .waking, .checking: return nil
+        }
+    }
+
+    private var actionIcon: String? {
+        switch rowState {
+        case .running: return "play.fill"
+        case .offline: return "power"
+        default: return nil
+        }
+    }
+
+    private func triggerMainAction() {
+        switch rowState {
+        case .running: onResume()
+        case .ready: onTap()
+        case .notPaired: onPair()
+        case .offline: onWake()
+        case .waking, .checking: break
+        }
     }
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 0) {
-                ZStack {
-                    NightjarTheme.surfaceHighest
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundStyle(host.isOnline ? NightjarTheme.label : NightjarTheme.offline)
-                    Circle()
-                        .fill(host.isOnline ? NightjarTheme.ok : NightjarTheme.offline)
-                        .frame(width: 9, height: 9)
-                        .overlay(Circle().stroke(NightjarTheme.surfaceHighest, lineWidth: 2))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(8)
-                }
-                .frame(width: 72, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(6)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(displayName)
-                        .font(.headline)
-                        .foregroundStyle(NightjarTheme.label)
-                        .lineLimit(2)
-
-                    Text(subtitleText)
-                        .font(.subheadline)
-                        .foregroundStyle(host.isOnline ? NightjarTheme.ok : NightjarTheme.labelSecondary)
-                        .lineLimit(1)
-
-                    Text(host.paired
-                         ? (host.isOnline ? LocalizedStringKey("Tap to open games") : LocalizedStringKey("Tap to wake PC"))
-                         : LocalizedStringKey("Tap to pair"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(host.paired ? NightjarTheme.moonInk : NightjarTheme.label)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(host.paired ? NightjarTheme.rubySoft : NightjarTheme.surfaceHighest)
-                        )
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(host.paired ? NightjarTheme.rubyHairline : NightjarTheme.hairline, lineWidth: 1)
-                        )
-                        .padding(.top, 2)
-                }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Menu {
-                    if !host.paired {
-                        Button("Pair", systemImage: "lock.open", action: onPair)
-                    }
-                    Button("Stream Settings", systemImage: "slider.horizontal.3", action: onSettings)
-                    Button("Rename PC", systemImage: "pencil", action: onRename)
-                    if !host.isOnline {
-                        Button("Wake PC", systemImage: "bolt.fill", action: onWake)
-                    } else if host.paired {
-                        Button("Link Test", systemImage: "speedometer", action: onLinkTest)
-                        Menu("Power", systemImage: "power") {
-                            Button("Sleep PC", systemImage: "moon.zzz.fill") { onPower(.sleep) }
-                            Button("Restart PC", systemImage: "arrow.clockwise") { onPower(.restart) }
-                            Button("Shut down PC", systemImage: "power", role: .destructive) { onPower(.shutdown) }
-                        }
-                    }
-                    Button("Remove PC", systemImage: "trash", role: .destructive, action: onRemove)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(NightjarTheme.labelSecondary)
-                        .frame(width: 44, height: 44)
-                }
-                .padding(.trailing, 4)
+        Group {
+            if isCompactWidth {
+                phoneLayout
+            } else {
+                cardLayout
             }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
+                .fill(NightjarTheme.surfaceHigh)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
+                .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
+        )
+        .task(id: "\(host.state)-\(host.paired)") {
+            if host.cachedRubylightVersion != nil {
+                store.checkLatestRubylightVersionIfNeeded()
+            }
+            guard host.paired && host.isOnline else {
+                features = HostFeatures()
+                hostUpdateStatus = nil
+                return
+            }
+            if store.appsByHost[host.id] == nil {
+                await store.loadApps(for: host.id)
+            }
+            let f = await store.features(uuid: host.id)
+            features = f
+            if f.isRubylight {
+                store.checkLatestRubylightVersionIfNeeded()
+            }
+            if f.hostUpdate {
+                hostUpdateStatus = await store.hostUpdateStatus(uuid: host.id)
+            } else {
+                hostUpdateStatus = nil
+            }
+        }
+        .task(id: "\(host.id)-\(runningApp?.id ?? 0)") {
+            if let app = runningApp {
+                store.loadCoverIfNeeded(hostUuid: host.id, appId: app.id)
+            }
+        }
+    }
+
+    private var phoneLayout: some View {
+        let isRunning = rowState == .running
+        return HStack(alignment: isRunning ? .top : .center, spacing: 12) {
+            leadingArtwork(isRunning: isRunning)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayName)
+                    .font(.system(size: isRunning ? 19 : 17, weight: .semibold))
+                    .foregroundStyle(NightjarTheme.label)
+                    .lineLimit(2)
+
+                statusRow
+
+                versionAndUpdateBadge(centered: false)
+
+                if isRunning {
+                    actionsCluster(expandPrimary: true)
+                        .padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !isRunning {
+                actionsCluster(expandPrimary: false)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, isRunning ? 14 : 11)
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
+    }
+
+    private var cardLayout: some View {
+        let isRunning = rowState == .running
+        return ZStack(alignment: .topTrailing) {
+            VStack(spacing: 6) {
+                leadingArtwork(isRunning: isRunning)
+                    .padding(.top, 4)
+
+                Text(displayName)
+                    .font(.headline)
+                    .foregroundStyle(NightjarTheme.label)
+                    .lineLimit(1)
+
+                statusRow
+
+                versionAndUpdateBadge(centered: true)
+
+                if let title = actionTitle {
+                    actionButton(title: title, icon: actionIcon, expand: false)
+                        .padding(.top, 6)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+
+            moreMenuButton(filled: false)
+                .padding(8)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
+    }
+
+    @ViewBuilder
+    private func leadingArtwork(isRunning: Bool) -> some View {
+        if isRunning {
+            let appTitle = runningApp?.name ?? String(localized: "Playing a game")
+            let isDesktop = appTitle.caseInsensitiveCompare("Desktop") == .orderedSame
+            ZStack {
+                if let app = runningApp, let img = store.cover(hostUuid: host.id, appId: app.id) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                } else if isDesktop {
+                    LinearGradient(
+                        colors: [Color(white: 0.36), Color(white: 0.14)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    VStack(spacing: 8) {
+                        Image(systemName: "desktopcomputer")
+                            .font(.system(size: 30, weight: .medium))
+                            .foregroundStyle(.white)
+                        Text("DESKTOP")
+                            .font(.caption.weight(.bold))
+                            .tracking(0.8)
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                } else {
+                    NoArtTile(title: appTitle)
+                }
+            }
+            .frame(width: isCompactWidth ? 88 : 92, height: isCompactWidth ? 132 : 138)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
+            )
+        } else {
+            VStack(spacing: 0) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(NightjarTheme.surfaceHighest)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
+                    if rowState == .checking {
+                        ProgressView()
+                            .scaleEffect(0.75)
+                    } else if rowState == .offline || rowState == .waking {
+                        Image(systemName: "power")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    } else if rowState == .notPaired {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(NightjarTheme.label)
+                    }
+                }
+                .frame(width: isCompactWidth ? 76 : 96, height: isCompactWidth ? 48 : 58)
+                Rectangle()
+                    .fill(NightjarTheme.hairline)
+                    .frame(width: 8, height: 4)
+                Capsule()
+                    .fill(NightjarTheme.hairline)
+                    .frame(width: 28, height: 3)
+            }
+        }
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: 6) {
+            if let dot = statusDotColor {
+                Circle()
+                    .fill(dot)
+                    .frame(width: 7, height: 7)
+            }
+            Text(statusText)
+                .font(.subheadline)
+                .foregroundStyle(NightjarTheme.labelSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private func versionAndUpdateBadge(centered: Bool) -> some View {
+        if let update = availableUpdate {
+            if update.actionable {
+                Button {
+                    onUpdateHost(update.version)
+                } label: {
+                    Label("Update to \(update.version)", systemImage: "arrow.down.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(NightjarTheme.moonInk)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(NightjarTheme.rubySoft))
+                        .overlay(Capsule().strokeBorder(NightjarTheme.rubyHairline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            } else {
+                Text("Rubylight \(update.version) update available")
+                    .font(.caption)
+                    .foregroundStyle(NightjarTheme.moonInk)
+                    .lineLimit(1)
+                    .multilineTextAlignment(centered ? .center : .leading)
+            }
+        }
+    }
+
+    private func actionsCluster(expandPrimary: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let title = actionTitle {
+                actionButton(title: title, icon: actionIcon, expand: expandPrimary)
+            }
+            moreMenuButton(filled: rowState == .running)
+        }
+    }
+
+    private func actionButton(title: LocalizedStringKey, icon: String?, expand: Bool) -> some View {
+        Button(action: triggerMainAction) {
+            HStack(spacing: 6) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.subheadline.weight(.semibold))
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isLeading ? .white : NightjarTheme.label)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: expand ? .infinity : nil)
+            .frame(height: expand ? 44 : 40)
+            .fixedSize(horizontal: !expand, vertical: false)
             .background(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
-                    .fill(NightjarTheme.surfaceHigh)
+                Capsule()
+                    .fill(isLeading ? NightjarTheme.moon : NightjarTheme.surfaceHighest)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
-                    .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
+                Capsule()
+                    .strokeBorder(isLeading ? NightjarTheme.moonInk : NightjarTheme.hairline, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private func moreMenuButton(filled: Bool) -> some View {
+        Menu {
+            if let update = availableUpdate, update.actionable {
+                Button("Update PC", systemImage: "arrow.down.circle") {
+                    onUpdateHost(update.version)
+                }
+            }
+            if !host.paired {
+                Button("Pair", systemImage: "lock.open", action: onPair)
+            }
+            Button("Stream Settings", systemImage: "slider.horizontal.3", action: onSettings)
+            Button("Rename PC", systemImage: "pencil", action: onRename)
+            if !host.isOnline {
+                Button("Wake PC", systemImage: "bolt.fill", action: onWake)
+            } else if host.paired {
+                Button("PC tools", systemImage: "wrench.and.screwdriver", action: onLinkTest)
+                if features.sleep || features.restart || features.shutdown {
+                    Menu("Power", systemImage: "power") {
+                        if features.sleep { Button("Sleep PC", systemImage: "moon.zzz.fill") { onPower(.sleep) } }
+                        if features.restart { Button("Restart PC", systemImage: "arrow.clockwise") { onPower(.restart) } }
+                        if features.shutdown { Button("Shut down PC", systemImage: "power", role: .destructive) { onPower(.shutdown) } }
+                    }
+                }
+            }
+            Button("Remove PC", systemImage: "trash", role: .destructive, action: onRemove)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(filled ? NightjarTheme.label : NightjarTheme.labelSecondary)
+                .frame(width: filled ? 44 : 40, height: filled ? 44 : 40)
+                .background(
+                    Circle()
+                        .fill(filled ? NightjarTheme.surfaceHighest : Color.clear)
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(filled ? NightjarTheme.hairline : Color.clear, lineWidth: 1)
+                )
+        }
     }
 }
 

@@ -27,8 +27,18 @@ final class StreamCursorModel: ObservableObject {
 }
 
 /// Manages an active `NightjarStream` and bridges Rust callbacks to VideoToolbox, AudioToolbox, and input.
+struct StreamCurtain: Decodable {
+    struct Attention: Decodable { let text: String; let launcher: String; let title: String }
+    let down: Bool
+    let stage: String?
+    let dismissible: Bool
+    let attention: Attention?
+    let notify_host: Bool
+}
+
 @MainActor
 final class StreamController: ObservableObject {
+    @Published private(set) var curtain: StreamCurtain?
     @Published fileprivate(set) var stageText = "Connecting…"
     @Published private(set) var isReceivingVideo = false
     @Published fileprivate(set) var errorMessage: String?
@@ -52,7 +62,7 @@ final class StreamController: ObservableObject {
     fileprivate var hapticsEnabled = true
     var onQuitCombo: (() -> Void)?
     fileprivate lazy var controllerBridge = GameControllerBridge { [weak self] state in
-        self?.sendController(state)
+        self?.sendController(state, remap: true)
     }
     private lazy var hardwareInput = HardwareInputBridge(
         onKey: { [weak self] vk, down, mods in self?.sendKey(vk: vk, down: down, modifiers: mods) },
@@ -78,6 +88,7 @@ final class StreamController: ObservableObject {
         cursor.hotspot = .zero
         cursorCache.removeAll()
         hasHostCursorPosition = false
+        curtain = nil
         stageText = String(localized: "Connecting…")
         hapticsEnabled = settings.enableHaptics
         controllerBridge.deadzoneFraction = Float(settings.stickDeadzonePercent / 100.0)
@@ -97,6 +108,7 @@ final class StreamController: ObservableObject {
         renderer.onFirstFrame = { [weak self] in
             Task { @MainActor [weak self] in
                 self?.isReceivingVideo = true
+                self?.updateCurtain(action: 1)
             }
         }
 
@@ -111,6 +123,9 @@ final class StreamController: ObservableObject {
         let bitrateKbps = Int32(settings.bitrateMbps.rounded()) * 1000
         let hdr = settings.hdrEnabled && settings.codec != .h264
 
+        let options: [String: Any] = ["automatic_bitrate": settings.automaticBitrate, "full_range": settings.fullColorRange,
+                                      "sdr_ten_bit": settings.sdrTenBit, "network_grace_ms": settings.networkGrace.milliseconds]
+        let optionsJSON = String(decoding: (try? JSONSerialization.data(withJSONObject: options)) ?? Data("{}".utf8), as: UTF8.self)
         streamHandle = nightjar_ios_stream_start(
             hostsHandle,
             hostUuid,
@@ -125,6 +140,7 @@ final class StreamController: ObservableObject {
             StreamCodec.isAv1HardwareSupported,
             settings.audioLayout.rawValue,
             settings.playAudioOnPC,
+            optionsJSON,
             callbacks
         )
         if streamHandle == nil {
@@ -132,6 +148,7 @@ final class StreamController: ObservableObject {
             bridgeRef?.release()
             bridgeRef = nil
         } else {
+            nightjar_ios_stream_set_button_map(streamHandle, UserDefaults.standard.string(forKey: "nightjar.controller.button_map.v1") ?? "")
             controllerBridge.start()
             hardwareInput.start()
             startStatsPolling()
@@ -183,6 +200,7 @@ final class StreamController: ObservableObject {
     }
 
     private func pollStats() {
+        updateCurtain()
         guard let streamHandle else { return }
         var raw = NightjarStreamStats()
         guard nightjar_ios_stream_stats(streamHandle, &raw) else { return }
@@ -206,6 +224,23 @@ final class StreamController: ObservableObject {
             decodeQueueLen: raw.decode_queue_len,
             audioQueueLen: raw.audio_queue_len
         )
+    }
+
+    func diagnose(host: [String: Any]? = nil) -> [String: Any]? {
+        guard let streamHandle else { return nil }
+        let hostJSON = host.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.map { String(decoding: $0, as: UTF8.self) }
+        let raw = hostJSON.map { json in json.withCString { nightjar_ios_stream_doctor(streamHandle, $0) } } ?? nightjar_ios_stream_doctor(streamHandle, nil)
+        guard let raw else { return nil }
+        defer { nightjar_ios_string_free(raw) }
+        return (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any]
+    }
+
+    @discardableResult
+    func updateCurtain(action: UInt8 = 0) -> Bool {
+        guard let streamHandle, let raw = nightjar_ios_stream_curtain(streamHandle, action) else { return false }
+        defer { nightjar_ios_string_free(raw) }
+        curtain = try? JSONDecoder().decode(StreamCurtain.self, from: Data(String(cString: raw).utf8))
+        return curtain?.notify_host ?? false
     }
 
     func updatePresentationOptions(scaleMode: StreamScaleMode, sharpness: StreamSharpness) {
@@ -379,13 +414,13 @@ final class StreamController: ObservableObject {
         nightjar_ios_stream_send_text(streamHandle, text)
     }
 
-    func sendController(_ state: GamepadState) {
+    func sendController(_ state: GamepadState, remap: Bool = false) {
         guard let streamHandle else { return }
         nightjar_ios_stream_send_controller(
             streamHandle,
             state.number,
             state.activeMask,
-            state.buttons,
+            remap ? nightjar_ios_stream_mapped_buttons(streamHandle, state.buttons) : state.buttons,
             state.leftTrigger,
             state.rightTrigger,
             state.leftStickX,
@@ -417,7 +452,8 @@ private final class StreamBridge: @unchecked Sendable {
             let bridge = Unmanaged<StreamBridge>.fromOpaque(user).takeUnretainedValue()
             let text = String(cString: stagePtr)
             Task { @MainActor in
-                bridge.controller?.stageText = text
+                let stages = ["finding_pc": "Finding PC", "setting_up_stream": "Setting up stream", "starting_stream": "Starting stream", "starting_video": "Starting video", "starting_audio": "Starting audio", "connecting_input": "Connecting input", "starting_app": "Starting app"]
+                bridge.controller?.stageText = NSLocalizedString(stages[text] ?? text, comment: "")
             }
         }
         callbacks.on_video_setup = { user, format, width, height, _, colorSpace, colorRange in

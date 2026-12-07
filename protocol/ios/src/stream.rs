@@ -7,7 +7,10 @@ use std::ffi::{c_char, c_void, CString};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use nightjar_policy::launch_curtain::Curtain;
+use nightjar_policy::health::StreamHealth;
+use nightjar_policy::doctor_v2::{self, StreamFacts};
 
 use nightjar_core::connect::launch::{
     ConfirmChoice, ConfirmReplace, HostClientLaunch, LaunchFlowOptions, LaunchOutcome,
@@ -15,7 +18,7 @@ use nightjar_core::connect::launch::{
 };
 use nightjar_core::http::LaunchRequest;
 use nightjar_core::sdp::{
-    AudioConfiguration, COLOR_RANGE_LIMITED, COLORSPACE_REC_2020, COLORSPACE_REC_709,
+    AudioConfiguration, COLOR_RANGE_FULL, COLOR_RANGE_LIMITED, COLORSPACE_REC_2020, COLORSPACE_REC_709,
     ENCFLG_AUDIO, SCM_H264, StreamConfig, VIDEO_FORMAT_AV1_HIGH8_444, VIDEO_FORMAT_AV1_HIGH10_444,
     VIDEO_FORMAT_AV1_MAIN8, VIDEO_FORMAT_AV1_MAIN10, VIDEO_FORMAT_H264,
     VIDEO_FORMAT_H264_HIGH8_444, VIDEO_FORMAT_H265, VIDEO_FORMAT_H265_MAIN10,
@@ -107,12 +110,29 @@ pub struct NightjarStreamStats {
     pub audio_queue_len: u32,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct StreamOptions {
+    automatic_bitrate: bool,
+    full_range: bool,
+    sdr_ten_bit: bool,
+    network_grace_ms: u32,
+}
+impl Default for StreamOptions {
+    fn default() -> Self { Self { automatic_bitrate: false, full_range: false, sdr_ten_bit: false, network_grace_ms: 3000 } }
+}
+
 pub struct NightjarStream {
     interrupt: Arc<Interrupt>,
     network_hint: Arc<AtomicU8>,
     input: Arc<Mutex<Option<InputHandle>>>,
     mic_tx: mpsc::SyncSender<Vec<u8>>,
     stats: Arc<Mutex<Option<NightjarStreamStats>>>,
+    curtain: Arc<Mutex<Curtain>>,
+    button_map: Mutex<nightjar_policy::controller::maps::ButtonMap>,
+    health: Arc<Mutex<StreamHealth>>,
+    health_started: Instant,
+    facts: StreamFacts,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -214,6 +234,7 @@ impl VideoDecoder for IosVideoDecoder {
 struct IosListener {
     cb: NightjarStreamCallbacks,
     terminated: Arc<AtomicBool>,
+    curtain: Arc<Mutex<Curtain>>,
 }
 
 impl IosListener {
@@ -234,7 +255,7 @@ impl IosListener {
 impl Listener for IosListener {
     fn stage_starting(&self, stage: Stage) {
         if let Some(f) = self.cb.on_stage
-            && let Ok(cstr) = CString::new(stage.name())
+            && let Ok(cstr) = CString::new(nightjar_policy::connect_text::stage_key_from_name(Some(stage.name())).as_str())
         {
             f(self.cb.user, cstr.as_ptr());
         }
@@ -250,6 +271,9 @@ impl Listener for IosListener {
 
     fn control_event(&self, event: ControlEvent) {
         match event {
+            ControlEvent::LaunchCurtain(state) => {
+                if let Ok(mut curtain) = self.curtain.lock() { curtain.heard(Instant::now(), state); }
+            }
             ControlEvent::Rumble {
                 controller,
                 low_frequency,
@@ -345,11 +369,16 @@ pub extern "C" fn nightjar_ios_stream_start(
     av1_supported: bool,
     audio_channels: i32,
     play_local_audio: bool,
+    options: *const c_char,
     callbacks: NightjarStreamCallbacks,
 ) -> *mut NightjarStream {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     let (Some(hosts), Some(uuid)) = (unsafe { hosts.as_ref() }, text(uuid)) else {
         return std::ptr::null_mut();
+    };
+    let options = match text(options) {
+        Some(json) => match serde_json::from_str::<StreamOptions>(json) { Ok(options) => options, Err(_) => return std::ptr::null_mut() },
+        None => StreamOptions::default(),
     };
     let uuid = uuid.to_owned();
     let manager_pool = hosts.manager.pool().clone();
@@ -364,9 +393,18 @@ pub extern "C" fn nightjar_ios_stream_start(
     let stats = Arc::new(Mutex::new(None));
     let worker_stats = Arc::clone(&stats);
     let terminated = Arc::new(AtomicBool::new(false));
+    let health = Arc::new(Mutex::new(StreamHealth::default()));
+    let worker_health = Arc::clone(&health);
+    let health_started = Instant::now();
+    let facts = StreamFacts { width: width.max(640) as u32, height: height.max(360) as u32,
+        fps: fps.max(30) as u32, hdr, ten_bit: options.sdr_ten_bit, pyrowave: false,
+        packed_from_memory: false, screen_width: width.max(640) as u32, screen_height: height.max(360) as u32 };
+    let curtain = Arc::new(Mutex::new(Curtain::new(Instant::now())));
+    let worker_curtain = Arc::clone(&curtain);
     let listener = Arc::new(IosListener {
         cb: callbacks,
         terminated: Arc::clone(&terminated),
+        curtain: Arc::clone(&curtain),
     });
 
     let worker = thread::Builder::new()
@@ -388,10 +426,13 @@ pub extern "C" fn nightjar_ios_stream_start(
                     .take(&address, http_port, shared.https_port, Some(&cert_der))
                     .map_err(|e| (-1, e.to_string()))?;
 
-                report_stage(&callbacks, "Connecting to PC");
+                report_stage(&callbacks, "finding_pc");
                 let info = client
                     .server_info_https()
                     .map_err(|e| (-1, e.to_string()))?;
+                if let Ok(mut curtain) = worker_curtain.lock() {
+                    curtain.offered(info.capabilities.has(nightjar_core::http::Feature::LaunchCurtain));
+                }
                 if !info.paired {
                     return Err((-1, "This device is no longer paired with the PC.".to_owned()));
                 }
@@ -442,7 +483,7 @@ pub extern "C" fn nightjar_ios_stream_start(
                     hdr,
                 };
 
-                report_stage(&callbacks, "Starting game on PC");
+                report_stage(&callbacks, "starting_app");
                 let transport = HostClientLaunch {
                     client: &client,
                     request: launch,
@@ -481,7 +522,7 @@ pub extern "C" fn nightjar_ios_stream_start(
                         f
                     }
                 };
-                if hdr && video_codec != 1 {
+                if (hdr || options.sdr_ten_bit) && video_codec != 1 {
                     if formats & VIDEO_FORMAT_H265 != 0 {
                         formats |= VIDEO_FORMAT_H265_MAIN10;
                     }
@@ -512,13 +553,13 @@ pub extern "C" fn nightjar_ios_stream_start(
                     width: width.max(640),
                     height: height.max(360),
                     fps: fps.max(30),
-                    bitrate_kbps: bitrate_kbps.max(2000),
+                    bitrate_kbps: if options.automatic_bitrate { nightjar_policy::bitrate::default_kbps(width.max(640) as u32, height.max(360) as u32, fps.max(30) as u32) as i32 } else { bitrate_kbps.max(2000) },
                     packet_size: 1392,
                     audio: audio_cfg,
                     supported_video_formats: formats,
                     client_refresh_rate_x100: fps.max(30) * 100,
                     color_space: if hdr { COLORSPACE_REC_2020 } else { COLORSPACE_REC_709 },
-                    color_range: COLOR_RANGE_LIMITED,
+                    color_range: if options.full_range { COLOR_RANGE_FULL } else { COLOR_RANGE_LIMITED },
                     encryption_flags: ENCFLG_AUDIO,
                     remote_input_aes_key: ri_key,
                     remote_input_aes_iv: iv,
@@ -529,7 +570,7 @@ pub extern "C" fn nightjar_ios_stream_start(
                 let config = SessionConfig {
                     stream,
                     location: Location::Auto,
-                    network_grace: Duration::from_millis(3000),
+                    network_grace: Duration::from_millis(nightjar_policy::recovery::network_grace_ms(options.network_grace_ms).into()),
                     receive_coalescing: true,
                     ..Default::default()
                 };
@@ -561,6 +602,9 @@ pub extern "C" fn nightjar_ios_stream_start(
                     *guard = Some(session.input_handle());
                 }
 
+                let mut last_health_frames = 0u64;
+                let mut last_health_drops = 0u64;
+                let mut last_picture_ms = 0u64;
                 let mut tick: u32 = 0;
                 while !worker_interrupt.is_interrupted() && !session.host_said_goodbye() {
                     while let Ok(pkt) = mic_rx.try_recv() {
@@ -577,6 +621,23 @@ pub extern "C" fn nightjar_ios_stream_start(
                             .rtt
                             .map(|(r, v)| (r.as_secs_f32() * 1000.0, v.as_secs_f32() * 1000.0))
                             .unwrap_or((-1.0, 0.0));
+                        if tick.is_multiple_of(20) {
+                            let now_ms = health_started.elapsed().as_millis() as u64;
+                            let frames = s.video.frames_completed.saturating_sub(last_health_frames);
+                            let drops = s.video.frame_drops.saturating_sub(last_health_drops);
+                            if frames > 0 { last_picture_ms = now_ms; }
+                            if let Ok(mut health) = worker_health.lock() {
+                                health.add(&nightjar_policy::stats::Stats {
+                                    now_ms, recent_video: last_picture_ms > 0 && now_ms.saturating_sub(last_picture_ms) < 2000,
+                                    fps: fps.max(30) as u32,
+                                    loss_percent: (frames + drops > 0).then(|| drops as f32 * 100.0 / (frames + drops) as f32),
+                                    received_fps: Some(frames as f32),
+                                    ..Default::default()
+                                });
+                            }
+                            last_health_frames = s.video.frames_completed;
+                            last_health_drops = s.video.frame_drops;
+                        }
                         let snap = NightjarStreamStats {
                             rtt_ms,
                             rtt_var_ms,
@@ -617,10 +678,51 @@ pub extern "C" fn nightjar_ios_stream_start(
             input,
             mic_tx,
             stats,
+            curtain,
+            button_map: Mutex::default(),
+            health, health_started, facts,
             worker: Some(worker),
         })),
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+/// Shared Stream Doctor diagnosis from real receive samples and optional host measurements.
+#[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_stream_doctor(stream: *const NightjarStream, host_json: *const c_char) -> *mut c_char {
+    // SAFETY: the caller keeps this stream live until the diagnosis returns.
+    let Some(stream) = (unsafe { stream.as_ref() }) else { return std::ptr::null_mut(); };
+    let Ok(mut health) = stream.health.lock() else { return std::ptr::null_mut(); };
+    let report = health.report(stream.health_started.elapsed().as_millis() as u64);
+    let host: Option<nightjar_core::http::native_api::doctor::DoctorSnapshot> = crate::text(host_json).and_then(|json| serde_json::from_str(json).ok());
+    let can = doctor_v2::Abilities {
+        bitrate: host.as_ref().is_some_and(|h| h.eligible_remedies.iter().any(|r| r.configurable && r.id == nightjar_core::http::native_api::doctor::RemedyId::BitrateStepdown)),
+        live_kbps: host.as_ref().and_then(|h| h.encoder.as_ref()).map_or(0, |e| e.live_bitrate_kbps),
+        resize: false,
+    };
+    let device = doctor_v2::DeviceFacts { platform: doctor_v2::Platform::Ios, constrained: true,
+        metalfx: false, upscaler: doctor_v2::ActiveUpscaler::Off, receive_buffer: None };
+    crate::json_out(&doctor_v2::diagnose(&report, host.as_ref(), &stream.facts, &device, &can))
+}
+
+/// Shared launch-curtain state; 0 polls, 1 marks first picture, 2 lifts locally.
+#[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_stream_curtain(stream: *const NightjarStream, action: u8) -> *mut c_char {
+    // SAFETY: the caller keeps this stream live until the call returns.
+    let Some(stream) = (unsafe { stream.as_ref() }) else { return std::ptr::null_mut(); };
+    let Ok(mut curtain) = stream.curtain.lock() else { return std::ptr::null_mut(); };
+    let now = Instant::now();
+    let notify = action == 2 && curtain.host_dismissible();
+    match action { 1 => curtain.picture(now), 2 => { curtain.dismiss(); }, _ => {} }
+    curtain.tick(now);
+    let view = curtain.view();
+    let attention = view.attention.map(|a| serde_json::json!({
+        "text": a.words.en, "launcher": a.launcher.unwrap_or(""), "title": a.title,
+    }));
+    crate::json_out(&serde_json::json!({
+        "down": curtain.down(), "stage": view.stage.map(|w| w.en),
+        "dismissible": view.dismissible, "attention": attention, "notify_host": notify,
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -798,6 +900,20 @@ pub extern "C" fn nightjar_ios_stream_send_text(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_stream_mapped_buttons(stream: *const NightjarStream, buttons: u32) -> u32 {
+    // SAFETY: the stream is held by the caller until this input call returns.
+    unsafe { stream.as_ref() }.and_then(|s| s.button_map.lock().ok().map(|m| m.apply_flags(buttons))).unwrap_or(buttons)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_stream_set_button_map(stream: *const NightjarStream, raw: *const c_char) {
+    // SAFETY: caller retains the stream through this call.
+    if let Some(stream) = unsafe { stream.as_ref() } && let Ok(mut map) = stream.button_map.lock() {
+        *map = nightjar_policy::controller::maps::ButtonMap::deserialize(crate::text(raw));
+    }
+}
+
+#[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn nightjar_ios_stream_send_controller(
     stream: *const NightjarStream,
@@ -822,4 +938,18 @@ pub extern "C" fn nightjar_ios_stream_send_controller(
             (right_stick_x, right_stick_y),
         );
     });
+}
+
+#[cfg(test)]
+mod ios_options_tests {
+    use super::*;
+    #[test]
+    fn absent_options_preserve_existing_stream_defaults() {
+        let options: StreamOptions = serde_json::from_str("{}").unwrap();
+        assert!(!options.automatic_bitrate && !options.full_range && !options.sdr_ten_bit);
+        assert_eq!(options.network_grace_ms, 3000);
+        assert_eq!(nightjar_policy::recovery::network_grace_ms(options.network_grace_ms), 3000);
+        assert!(serde_json::from_str::<StreamOptions>(r#"{"network_grace_ms":-1}"#).is_err());
+        assert!(serde_json::from_str::<StreamOptions>(r#"{"unknown":true}"#).is_err());
+    }
 }

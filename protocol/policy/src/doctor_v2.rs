@@ -158,6 +158,7 @@ pub enum UpscalerVerdict {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
     Android,
+    Ios,
     Windows,
     Linux,
     MacOs,
@@ -326,6 +327,7 @@ pub fn recommend_upscaler(
     }
     Ok(match device.platform {
         Platform::MacOs if device.metalfx => RecommendedUpscaler::MetalFx,
+        Platform::Ios => RecommendedUpscaler::None,
         Platform::Android => RecommendedUpscaler::Sgsr1,
         _ if device.constrained => RecommendedUpscaler::Sgsr1,
         _ => RecommendedUpscaler::Fsr1,

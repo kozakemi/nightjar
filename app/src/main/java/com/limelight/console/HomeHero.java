@@ -57,8 +57,9 @@ final class HomeHero {
 
     /** The hero of this library, or null when it has no game to show. */
     static HomeHero pick(HomeModel model, HomeView.Group group) {
-        if (!model.continuePlaying.isEmpty()) return new HomeHero(model.continuePlaying, Source.CONTINUE);
-        if (!model.favourites.isEmpty()) return new HomeHero(model.favourites, Source.FAVOURITES);
+        int source = com.limelight.nvstream.jni.NightjarConsoleJni.homeHeroSource(model.continuePlaying.size(), model.favourites.size());
+        if (source == 1) return new HomeHero(model.continuePlaying, Source.CONTINUE);
+        if (source == 2) return new HomeHero(model.favourites, Source.FAVOURITES);
         for (HomeModel.Row row : model.rows(group)) {
             List<HomeModel.GameCard> games = new ArrayList<>();
             for (HomeModel.GameCard card : row.cards) {

@@ -9,20 +9,118 @@ struct HostSummary: Identifiable, Decodable, Hashable {
     struct Entry: Decodable, Hashable {
         let uuid: String
         let name: String
+        let mac: String?
 
         enum CodingKeys: String, CodingKey {
             case uuid = "unique_id"
             case name
+            case mac
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            uuid = try c.decode(String.self, forKey: .uuid)
+            name = try c.decode(String.self, forKey: .name)
+            mac = try c.decodeIfPresent(String.self, forKey: .mac)
         }
     }
     let entry: Entry
     let state: String
     let paired: Bool
+    let anotherCertificate: Bool
+    let runningGameId: Int32
+    let runningGameUuid: String?
+    let unreachable: String?
+    let internetPath: String?
+    let cachedRubylightVersion: String?
     var id: String { entry.uuid }
+    var hasRunningGame: Bool {
+        runningGameId != 0 || !(runningGameUuid?.isEmpty ?? true)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case entry, state, paired, unreachable
+        case anotherCertificate = "another_certificate"
+        case runningGameId = "running_game_id"
+        case runningGameUuid = "running_game_uuid"
+        case internetPath = "internet_path"
+        case capabilitiesJson = "capabilities_json"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entry = try c.decode(Entry.self, forKey: .entry)
+        state = try c.decode(String.self, forKey: .state)
+        paired = try c.decode(Bool.self, forKey: .paired)
+        anotherCertificate = try c.decodeIfPresent(Bool.self, forKey: .anotherCertificate) ?? false
+        runningGameId = try c.decodeIfPresent(Int32.self, forKey: .runningGameId) ?? 0
+        runningGameUuid = try c.decodeIfPresent(String.self, forKey: .runningGameUuid)
+        unreachable = try c.decodeIfPresent(String.self, forKey: .unreachable)
+        internetPath = try c.decodeIfPresent(String.self, forKey: .internetPath)
+        if let capsRaw = try c.decodeIfPresent(String.self, forKey: .capabilitiesJson),
+           let data = capsRaw.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let ver = obj["rustHostVersion"] as? String, !ver.isEmpty {
+            cachedRubylightVersion = ver
+        } else {
+            cachedRubylightVersion = nil
+        }
+    }
+}
+
+/// Mirrors Android's `PcGridAdapter.RowState`.
+enum HostRowState: Int, Hashable {
+    case running = 0
+    case ready = 1
+    case notPaired = 2
+    case checking = 3
+    case waking = 4
+    case offline = 5
+
+    var group: Int {
+        self == .waking ? HostRowState.offline.rawValue : rawValue
+    }
+}
+
+enum SemVer {
+    static func isNewer(_ candidate: String, than current: String) -> Bool {
+        let a = parse(candidate)
+        let b = parse(current)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        let count = max(a.count, b.count)
+        for i in 0..<count {
+            let av = i < a.count ? a[i] : 0
+            let bv = i < b.count ? b[i] : 0
+            if av != bv { return av > bv }
+        }
+        return false
+    }
+
+    private static func parse(_ raw: String) -> [Int] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let noV = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
+        let core = noV.split(separator: "-", maxSplits: 1).first.map(String.init) ?? noV
+        let parts = core.split(separator: ".")
+        guard !parts.isEmpty else { return [] }
+        var nums: [Int] = []
+        for p in parts {
+            guard let n = Int(p) else { return [] }
+            nums.append(n)
+        }
+        return nums
+    }
 }
 
 /// One app returned by `nightjar_ios_hosts_apps`.
 struct GameApp: Identifiable, Decodable, Hashable {
+    struct Metadata: Decodable, Hashable {
+        struct Store: Decodable, Hashable { let source: String; let name: String }
+        let store: Store?
+        let installed: Bool?
+        let last_played: UInt64?
+        let playtime_minutes: UInt64?
+    }
+    let metadata: Metadata?
     let id: Int32
     let name: String
     let uuid: String
@@ -32,7 +130,7 @@ struct GameApp: Identifiable, Decodable, Hashable {
     let collections: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, uuid, running, collections
+        case id, name, uuid, running, collections, metadata
         case hdrSupported = "hdr_supported"
         case artVersion = "art_version"
     }
@@ -46,6 +144,7 @@ struct GameApp: Identifiable, Decodable, Hashable {
         artVersion = try c.decode(String.self, forKey: .artVersion)
         running = try c.decode(Bool.self, forKey: .running)
         collections = try c.decodeIfPresent([String].self, forKey: .collections) ?? []
+        metadata = try c.decodeIfPresent(Metadata.self, forKey: .metadata)
     }
 }
 
@@ -96,10 +195,15 @@ final class HostStore: ObservableObject {
     @Published private(set) var favoriteKeys: Set<String> = []
     @Published private(set) var lastPlayedByKey: [String: TimeInterval] = [:]
     @Published private(set) var hostAliases: [String: String] = [:]
+    @Published private(set) var wakingHostIds: Set<String> = []
+    @Published private(set) var latestRubylightVersion: String?
 
     private let favoritesStorageKey = "nightjar.favorites.app_keys"
     private let recentStorageKey = "nightjar.recent.app_timestamps"
     private let aliasesStorageKey = "nightjar.hosts.aliases"
+    private let latestRubylightKey = "nightjar.host_update.latest_version"
+    private let latestRubylightCheckedAtKey = "nightjar.host_update.checked_at"
+    private var checkingLatestRubylight = false
 
     nonisolated(unsafe) private var handle: OpaquePointer?
     var rawHandle: OpaquePointer? { handle }
@@ -478,12 +582,69 @@ final class HostStore: ObservableObject {
     /// Sends Wake-on-LAN magic packets for `uuid`; returns nil on success or an error message.
     func wake(uuid: String) async -> String? {
         guard let handle else { return String(localized: "The engine did not start.") }
+        wakingHostIds.insert(uuid)
         let h = UInt(bitPattern: handle)
-        return await Task.detached { () -> String? in
+        let err = await Task.detached { () -> String? in
             guard let raw = nightjar_ios_hosts_wake(OpaquePointer(bitPattern: h), uuid) else { return nil }
             defer { nightjar_ios_string_free(raw) }
             return String(cString: raw)
         }.value
+        if err != nil {
+            wakingHostIds.remove(uuid)
+        } else {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                self?.wakingHostIds.remove(uuid)
+            }
+        }
+        return err
+    }
+
+    func rowState(for host: HostSummary) -> HostRowState {
+        if host.isOnline {
+            if !host.paired { return .notPaired }
+            return host.hasRunningGame ? .running : .ready
+        }
+        if wakingHostIds.contains(host.id) { return .waking }
+        return host.state.caseInsensitiveCompare("Offline") == .orderedSame ? .offline : .checking
+    }
+
+    func runningApp(for host: HostSummary) -> GameApp? {
+        guard host.hasRunningGame, let apps = appsByHost[host.id] else { return nil }
+        return apps.first(where: { app in
+            if let ru = host.runningGameUuid, !ru.isEmpty, app.uuid == ru { return true }
+            if host.runningGameId != 0, app.id == host.runningGameId { return true }
+            return app.running
+        })
+    }
+
+    /// Checks GitHub for the latest Rubylight host release (throttled to 12 hours, matching Android's `HostUpdateChecker`).
+    func checkLatestRubylightVersionIfNeeded() {
+        let defaults = UserDefaults.standard
+        if latestRubylightVersion == nil {
+            let cached = defaults.string(forKey: latestRubylightKey)
+            if let cached, !cached.isEmpty { latestRubylightVersion = cached }
+        }
+        let last = defaults.double(forKey: latestRubylightCheckedAtKey)
+        let now = Date().timeIntervalSince1970
+        guard !checkingLatestRubylight, now - last >= 12 * 3600 else { return }
+        checkingLatestRubylight = true
+        Task { [weak self] in
+            defer { self?.checkingLatestRubylight = false }
+            guard let url = URL(string: "https://api.github.com/repos/RamazanKara/Rubylight/releases/latest") else { return }
+            var req = URLRequest(url: url)
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.timeoutInterval = 10
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = obj["tag_name"] as? String else { return }
+            let clean = tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
+            guard !clean.isEmpty else { return }
+            defaults.set(clean, forKey: self?.latestRubylightKey ?? "nightjar.host_update.latest_version")
+            defaults.set(Date().timeIntervalSince1970, forKey: self?.latestRubylightCheckedAtKey ?? "nightjar.host_update.checked_at")
+            self?.latestRubylightVersion = clean
+        }
     }
 
     /// Sends Sleep, Restart, or Shut down to `uuid`; returns nil on success or an error message.

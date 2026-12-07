@@ -23,13 +23,16 @@ struct ControllerStudioView: View {
                         statusCard
                         sticksAndTriggersCard
                         deadzoneCard
+                        NavigationLink { ControllerMappingView() } label: {
+                            Label("Button mapping", systemImage: "arrow.triangle.swap").frame(maxWidth: .infinity)
+                        }.buttonStyle(GlassControlButtonStyle())
                     }
                     .padding(16)
                 }
             }
             .navigationTitle("Controller Studio")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -39,7 +42,7 @@ struct ControllerStudioView: View {
             .onAppear { startPolling() }
             .onDisappear { stopPolling() }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 
     private var statusCard: some View {
@@ -112,7 +115,7 @@ struct ControllerStudioView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(NightjarTheme.moonInk)
             }
-            Slider(value: $settings.stickDeadzonePercent, in: 0...30, step: 1)
+            Slider(value: $settings.stickDeadzonePercent, in: SettingsCatalogGen.stickDeadzonePercent.range, step: SettingsCatalogGen.stickDeadzonePercent.step)
                 .tint(NightjarTheme.moon)
             Text("Ignore small stick drift near center; the inner ring above shows the active dead zone.")
                 .font(.caption)
@@ -248,13 +251,18 @@ struct HelpTopicsView: View {
                             title: "Touch Modes",
                             detail: "Trackpad moves the cursor relatively with two-finger scroll and right-click; Direct mouse maps taps directly onto the video frame; Multi-touch forwards native Windows touch."
                         )
+                        topicCard(icon: "square.stack", title: "Profiles & Overrides", detail: "Save named profiles for different screens or connections. Values apply from global settings through the active profile, PC and game; Inherit keeps the previous layer.")
+                        topicCard(icon: "wrench.and.screwdriver", title: "PC Tools & Remote Access", detail: "Open PC tools from a paired computer’s menu for link tests and remote-access checks. Host tools appear only when that PC offers the feature and your device has permission.")
+                        topicCard(icon: "folder", title: "Shared Folders & Clips", detail: "Shared folders list only the folders granted to this device; writable folders also accept uploads. Replay clips and recordings are saved on the PC, not on this device.")
+                        topicCard(icon: "stethoscope", title: "Troubleshooting", detail: "Open Stream Doctor from the Control Center to compare available client and PC measurements. Use Debug in Settings to export a redacted problem report when asking for help.")
+
                     }
                     .padding(16)
                 }
             }
             .navigationTitle("Help & FAQ")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -262,7 +270,7 @@ struct HelpTopicsView: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 
     private func topicCard(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {

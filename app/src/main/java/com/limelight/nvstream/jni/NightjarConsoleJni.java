@@ -19,6 +19,9 @@ public final class NightjarConsoleJni {
     private NightjarConsoleJni() {
     }
 
+    /** Shared Home hero source: 0 library, 1 continue, 2 favourites. */
+    public static native int homeHeroSource(int continueCount, int favouriteCount);
+
     // Repository lifecycle & one-time legacy SharedPreferences migration
     public static native long repoCreate(String baseDir);
     public static native void repoDestroy(long handle);

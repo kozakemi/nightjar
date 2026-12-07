@@ -2,6 +2,8 @@
 
 import importlib.util
 import pathlib
+import copy
+import re
 import shutil
 import tempfile
 import tomllib
@@ -23,6 +25,35 @@ GEN = _load_generator()
 
 
 class NightjarSettingsCatalogTest(unittest.TestCase):
+    def test_ios_catalog_covers_persisted_preferences_and_ui_ranges(self):
+        cat = GEN.load_catalog(CLIENT_ROOT)
+        settings = cat["ios_setting"]
+        store = (CLIENT_ROOT / "ios/Nightjar/SettingsStore.swift").read_text(encoding="utf-8")
+        properties = set(re.findall(r"@Published var (\w+):", store))
+        self.assertEqual({s["name"] for s in settings}, properties)
+        for s in settings:
+            self.assertIn(f"self.{s['name']} = Catalog.{s['name']}.read(from: defaults)", store)
+            self.assertIn(f"forKey: Catalog.{s['name']}.key", store)
+        ui = "\n".join((CLIENT_ROOT / f"ios/Nightjar/{name}.swift").read_text(encoding="utf-8")
+                       for name in ("SettingsView", "ToolsViews"))
+        for s in settings:
+            if s["kind"] == "number":
+                self.assertIn(f"in: SettingsCatalogGen.{s['name']}.range, step: SettingsCatalogGen.{s['name']}.step", ui)
+
+    def test_ios_catalog_rejects_duplicate_keys_and_invalid_bounds(self):
+        valid = GEN.load_catalog(CLIENT_ROOT)["ios_setting"]
+        for mutate in (
+            lambda settings: settings.append(copy.deepcopy(settings[0])),
+            lambda settings: settings[1].update(key=settings[0]["key"]),
+            lambda settings: next(s for s in settings if s["kind"] == "number").update(step=0),
+            lambda settings: next(s for s in settings if s["kind"] == "number").update(default=-999),
+            lambda settings: next(s for s in settings if s["kind"] == "number").update(max=float("nan")),
+        ):
+            settings = copy.deepcopy(valid)
+            mutate(settings)
+            with self.assertRaises(ValueError):
+                GEN.validate_ios_settings(settings)
+
     def test_catalog_parses_with_stdlib_tomllib_and_valid_cross_refs(self):
         raw = (CLIENT_ROOT / "protocol/policy/settings.toml").read_text(encoding="utf-8")
         parsed = tomllib.loads(raw)
@@ -85,12 +116,17 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
             bad_md = tampered_md.read_text(encoding="utf-8").replace("## Presets", "## Stale Presets", 1)
             tampered_md.write_text(bad_md, encoding="utf-8", newline="\n")
 
-            expected_stale = sorted([GEN.TARGET_POLICY_RS, GEN.TARGET_ANDROID_JAVA, GEN.TARGET_SETTINGS_MD])
+            tampered_swift = root / GEN.TARGET_IOS_SWIFT
+            bad_swift = tampered_swift.read_text(encoding="utf-8") + "// drift\n"
+            tampered_swift.write_text(bad_swift, encoding="utf-8", newline="\n")
+
+            expected_stale = sorted([GEN.TARGET_POLICY_RS, GEN.TARGET_ANDROID_JAVA, GEN.TARGET_SETTINGS_MD, GEN.TARGET_IOS_SWIFT])
             self.assertEqual(sorted(GEN.run(check=True, root=root)), expected_stale)
             # --check must not modify files on disk.
             self.assertEqual(tampered_rs.read_text(encoding="utf-8"), bad_rs)
             self.assertEqual(tampered_java.read_text(encoding="utf-8"), bad_java)
             self.assertEqual(tampered_md.read_text(encoding="utf-8"), bad_md)
+            self.assertEqual(tampered_swift.read_text(encoding="utf-8"), bad_swift)
 
             # Regenerating fixes only stale targets and restores exact byte parity.
             self.assertEqual(sorted(GEN.run(check=False, root=root)), expected_stale)

@@ -11,6 +11,7 @@ Usage:
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -27,11 +28,13 @@ SEEKBAR = "{http://schemas.moonlight-stream.com/apk/res/seekbar}"
 TARGET_POLICY_RS = "protocol/policy/src/settings_catalog_gen.rs"
 TARGET_DESKTOP_RS = "protocol/desktop-config/src/config/defaults_gen.rs"
 TARGET_ANDROID_JAVA = "app/src/main/java/com/limelight/preferences/SettingsCatalogGen.java"
+TARGET_IOS_SWIFT = "ios/Nightjar/SettingsCatalogGen.swift"
 TARGET_SETTINGS_MD = "docs/settings.md"
 ALL_TARGETS = (
     TARGET_POLICY_RS,
     TARGET_DESKTOP_RS,
     TARGET_ANDROID_JAVA,
+    TARGET_IOS_SWIFT,
     TARGET_SETTINGS_MD,
 )
 
@@ -58,7 +61,69 @@ def load_catalog(root=ROOT):
     for s in data["desktop_setting"]:
         if "android_key" in s and s["android_key"] not in data["_android_by_key"]:
             raise ValueError(f"Unknown android_key {s['android_key']!r} on desktop_setting {s['key']!r}")
+    validate_ios_settings(data.get("ios_setting", []))
     return data
+
+
+def validate_ios_settings(settings):
+    for field in ("name", "key"):
+        values = [s[field] for s in settings]
+        if len(values) != len(set(values)):
+            raise ValueError(f"Duplicate ios_setting {field}")
+    for s in settings:
+        if not re.fullmatch(r"[a-z][A-Za-z0-9]*", s["name"]):
+            raise ValueError(f"Invalid Swift preference name: {s['name']}")
+        if s["kind"] == "number":
+            values = [s[key] for key in ("default", "min", "max", "step")]
+            if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+                raise ValueError(f"Invalid numeric iOS preference: {s['name']}")
+            if not (s["min"] < s["max"] and s["min"] <= s["default"] <= s["max"] and s["step"] > 0):
+                raise ValueError(f"Invalid iOS range/default/step: {s['name']}")
+        elif s["kind"] == "bool":
+            if type(s["default"]) is not bool:
+                raise ValueError(f"Invalid iOS boolean default: {s['name']}")
+        elif s["kind"] == "choice":
+            if not re.fullmatch(r"[A-Z][A-Za-z0-9]*", s["swift_type"]) or not re.fullmatch(r"[a-z][A-Za-z0-9]*", s["default"]):
+                raise ValueError(f"Invalid Swift enum/default: {s['name']}")
+        else:
+            raise ValueError(f"Unknown iOS preference kind: {s['kind']}")
+
+
+def render_ios_swift(cat):
+    lines = [
+        "// Generated from protocol/policy/settings.toml by scripts/generate-settings.py.",
+        "// Do not edit by hand. Existing iOS storage keys and defaults are preserved.",
+        "", "import SwiftUI", "",
+        "enum NetworkGrace: Int, CaseIterable, Identifiable, Codable {",
+    ]
+    for seconds in cat["constants"]["network_grace_choices_s"]:
+        name = "off" if seconds == 0 else f"seconds{seconds}"
+        lines.append(f"    case {name} = {seconds}")
+    lines += [
+        "    var id: Int { rawValue }",
+        '    var label: LocalizedStringKey { self == .off ? "Off" : "\\(rawValue) s" }',
+        "    // Off preserves the existing iOS extra grace; policy treats it as the normal timeout.",
+        "    var milliseconds: UInt32 { self == .off ? 3000 : UInt32(rawValue * 1000) }",
+        "}", "", "enum SettingsCatalogGen {",
+    ]
+    for s in cat.get("ios_setting", []):
+        key = json.dumps(s["key"], ensure_ascii=False)
+        help_arg = ", help: " + json.dumps(s["help"], ensure_ascii=False) if s.get("help") else ""
+        if s["kind"] == "number":
+            lines.append(
+                f"    static let {s['name']} = SettingsNumberPreference(key: {key}, "
+                f"defaultValue: {float(s['default'])}, range: {float(s['min'])}...{float(s['max'])}, step: {float(s['step'])}{help_arg})"
+            )
+        else:
+            typ = "Bool" if s["kind"] == "bool" else s["swift_type"]
+            value = json.dumps(s["default"]) if s["kind"] == "bool" else "." + s["default"]
+            lines.append(f"    static let {s['name']} = SettingsPreference<{typ}>(key: {key}, defaultValue: {value}{help_arg})")
+    lines += ["}", "", "extension SettingsStore {", "    /// Resets global preferences; paired PCs, PIN lock and per-PC/game overrides are retained.", "    func resetDefaults() {"]
+    for s in cat.get("ios_setting", []):
+        if s.get("reset", True):
+            lines.append(f"        {s['name']} = SettingsCatalogGen.{s['name']}.defaultValue")
+    lines += ["    }", "}", ""]
+    return "\n".join(lines)
 
 
 def rs_str(value):
@@ -636,6 +701,8 @@ def render_settings_md(cat, existing, root=ROOT):
 
 
 def render_target(target, cat, root=ROOT):
+    if target == TARGET_IOS_SWIFT:
+        return render_ios_swift(cat)
     if target == TARGET_POLICY_RS:
         return render_policy_rs(cat)
     if target == TARGET_DESKTOP_RS:

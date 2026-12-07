@@ -282,7 +282,7 @@ struct PinLockSettingsSheet: View {
             }
             .navigationTitle("App PIN Lock")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(settings.themeMode.colorScheme, for: .navigationBar)
+
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -290,7 +290,7 @@ struct PinLockSettingsSheet: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 
     private func savePin() {

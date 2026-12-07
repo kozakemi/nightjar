@@ -28,7 +28,7 @@ enum NightjarTab: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .home: return "house.fill"
+        case .home: return "gamecontroller"
         case .pcs: return "desktopcomputer"
         case .settings: return "gearshape.fill"
         }
@@ -107,7 +107,10 @@ struct NightjarApp: App {
                         .transition(.opacity)
                 }
             }
-            .preferredColorScheme(settings.themeMode.colorScheme)
+
+            .background {
+                AppAppearanceBridge(preference: settings.themeMode).frame(width: 0, height: 0)
+            }
             .task { store.start() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
@@ -124,23 +127,38 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tab: NightjarTab = .home
     @State private var didPickInitialTab = false
-    @State private var selectedHostFilter: String? = nil
+    @AppStorage("nightjar.home.host") private var selectedHomeHostUuid = ""
+    @State private var showingHomeViewOptions = false
     @State private var groupByCollection = false
     @State private var homeAmbientColor: Color? = nil
+    @State private var homeArtwork: UIImage?
     @State private var controllerConnected = !GCController.controllers().isEmpty
     @State private var adding = false
     @State private var pairing: HostSummary?
     @State private var browsingHost: HostSummary?
     @State private var selectedGame: GameSelection?
+    @State private var settingsDetailShown = false
+    @State private var settingsSearchRequested = false
+    @State private var settingsSearchRequestID = UUID()
     @State private var searching = false
     @State private var searchQuery = ""
 
     private var isWide: Bool { sizeClass == .regular }
     private var pairedHosts: [HostSummary] { store.hosts.filter { $0.paired } }
+    private var selectedHomeHost: HostSummary? {
+        pairedHosts.first { $0.id == selectedHomeHostUuid } ?? pairedHosts.first
+    }
+    private var homeAvailable: Bool {
+        pairedHosts.contains { !(store.appsByHost[$0.id] ?? []).isEmpty }
+    }
+    private var visibleTabs: [NightjarTab] {
+        (homeAvailable || tab == .home) ? NightjarTab.allCases : [.pcs, .settings]
+    }
 
     var body: some View {
         ZStack {
-            NightjarStageBackdrop(accentColor: tab == .home ? homeAmbientColor : nil)
+            NightjarStageBackdrop(accentColor: tab == .home ? homeAmbientColor : nil,
+                                  artwork: tab == .home ? homeArtwork : nil)
 
             VStack(spacing: 0) {
                 topChrome
@@ -153,21 +171,25 @@ struct ContentView: View {
                     case .home:
                         HomeView(
                             searchQuery: searchQuery,
-                            selectedHostUuid: $selectedHostFilter,
+                            selectedHostUuid: .constant(selectedHomeHost?.id),
                             groupByCollection: $groupByCollection,
                             ambientColor: $homeAmbientColor,
                             onOpenPCs: { tab = .pcs },
-                            onSelectGame: { selectedGame = $0 }
+                            onSelectGame: { selectedGame = $0 },
+                            onHeroArtwork: { homeArtwork = $0 }
                         )
                     case .pcs:
                         PcsView(
                             searchQuery: searchQuery,
                             onAdd: { adding = true },
                             onPair: { pairing = $0 },
-                            onOpenApps: { browsingHost = $0 }
+                            onOpenApps: { browsingHost = $0 },
+                            onResume: { selectedGame = $0 }
                         )
                     case .settings:
-                        SettingsView()
+                        SettingsView(searchQuery: $searchQuery, searchRequested: $settingsSearchRequested,
+                                     searchRequestID: settingsSearchRequestID,
+                                     onDetailChange: { settingsDetailShown = $0 })
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -183,7 +205,6 @@ struct ContentView: View {
                 }
             }
         }
-        .id(settings.themeMode)
         .onAppear {
             if !didPickInitialTab {
                 didPickInitialTab = true
@@ -193,10 +214,16 @@ struct ContentView: View {
                 case .pcs:
                     tab = .pcs
                 case .auto:
-                    tab = pairedHosts.isEmpty ? .pcs : .home
+                    tab = homeAvailable ? .home : .pcs
                 }
             }
             bindShellControllerNav()
+        }
+        .onChange(of: pairedHosts.map(\.id), initial: true) { _, ids in
+            // Startup may briefly have no hosts; retain the saved choice until hosts load.
+            if let first = ids.first, !ids.contains(selectedHomeHostUuid) {
+                selectedHomeHostUuid = first
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
             controllerConnected = !GCController.controllers().isEmpty
@@ -205,6 +232,9 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
             controllerConnected = !GCController.controllers().isEmpty
         }
+        .sheet(isPresented: $showingHomeViewOptions) {
+            HomeViewOptions(selectedHostUuid: selectedHomeHost?.id)
+        }
         .sheet(isPresented: $adding) {
             AddHostView { host in
                 if !host.paired {
@@ -212,7 +242,7 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(item: $pairing) { PairView(host: $0) }
+        .sheet(item: $pairing) { PairingMethodView(host: $0) }
         .sheet(item: $browsingHost) { host in
             NavigationStack {
                 HostAppsView(host: host)
@@ -223,7 +253,7 @@ struct ContentView: View {
                         }
                     }
             }
-            .preferredColorScheme(settings.themeMode.colorScheme)
+
         }
         .fullScreenCover(item: $selectedGame) { selection in
             GameDetailView(selection: selection)
@@ -232,7 +262,9 @@ struct ContentView: View {
 
     @ViewBuilder
     private var topChrome: some View {
-        if searching {
+        if tab == .settings && settingsDetailShown && !isWide {
+            EmptyView()
+        } else if searching {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -289,31 +321,36 @@ struct ContentView: View {
                             .glassSurface(cornerRadius: 24)
                     }
                 }
-                if tab != .settings {
-                    Button {
-                        searching = true
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(NightjarTheme.label)
-                            .frame(width: 48, height: 48)
-                            .glassSurface(cornerRadius: 24)
+                Button {
+                    if tab == .settings {
+                        settingsSearchRequested = true
+                        settingsSearchRequestID = UUID()
                     }
+                    else { searching = true }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(NightjarTheme.label)
+                        .frame(width: 48, height: 48)
+                        .glassSurface(cornerRadius: 24)
                 }
+                .accessibilityLabel(Text("Search"))
             }
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 6)
         } else {
-            // Phone top header: screen title + PC/View capsules on Home or Add PC capsule on PCs
+            // Home selects a specific PC; the aggregate All PCs choice is intentionally absent.
             HStack(spacing: 8) {
-                Text(tab.title)
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(NightjarTheme.label)
-                Spacer()
                 if tab == .home && !pairedHosts.isEmpty {
                     homePcFilterMenu
+                    Spacer()
                     homeViewModeMenu
+                } else {
+                    Text(tab.title)
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(NightjarTheme.label)
+                    Spacer()
                 }
                 if tab == .pcs {
                     Button {
@@ -334,95 +371,47 @@ struct ContentView: View {
     }
 
     private var homePcFilterMenu: some View {
-        let activeHost = pairedHosts.first(where: { $0.id == selectedHostFilter })
-        return Menu {
-            Button {
-                selectedHostFilter = nil
-            } label: {
-                if selectedHostFilter == nil {
-                    Label("All PCs", systemImage: "checkmark")
-                } else {
-                    Text("All PCs")
-                }
-            }
-            Divider()
+        Menu {
             ForEach(pairedHosts) { host in
                 Button {
-                    selectedHostFilter = host.id
+                    selectedHomeHostUuid = host.id
                 } label: {
-                    if selectedHostFilter == host.id {
-                        Label(host.entry.name, systemImage: "checkmark")
+                    if selectedHomeHost?.id == host.id {
+                        Label(store.displayName(for: host), systemImage: "checkmark")
                     } else {
-                        Text(host.entry.name)
+                        Text(store.displayName(for: host))
                     }
                 }
             }
         } label: {
-            HStack(spacing: 7) {
-                if let activeHost {
+            if let host = selectedHomeHost {
+                HStack(spacing: 7) {
                     Circle()
-                        .fill(activeHost.isOnline ? NightjarTheme.ok : NightjarTheme.offline)
+                        .fill(host.isOnline ? NightjarTheme.ok : NightjarTheme.offline)
                         .frame(width: 8, height: 8)
-                    Text(activeHost.entry.name)
+                    Text(store.displayName(for: host))
                         .lineLimit(1)
-                } else {
-                    Image(systemName: "desktopcomputer")
-                        .font(.caption.weight(.semibold))
-                    Text("All PCs")
-                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
                 }
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(NightjarTheme.labelSecondary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(NightjarTheme.label)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .glassSurface(cornerRadius: 22)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(NightjarTheme.label)
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .frame(maxWidth: 170)
-            .glassSurface(cornerRadius: 22)
         }
     }
 
     private var homeViewModeMenu: some View {
-        Menu {
-            Section("Layout") {
-                ForEach(HomeViewLayout.allCases) { layout in
-                    Button {
-                        settings.homeViewLayout = layout
-                    } label: {
-                        if settings.homeViewLayout == layout {
-                            Label(layout.label, systemImage: "checkmark")
-                        } else {
-                            Label(layout.label, systemImage: layout.icon)
-                        }
-                    }
-                }
-            }
-            Section("Card size") {
-                ForEach(HomeCardSize.allCases) { sz in
-                    Button {
-                        settings.homeCardSize = sz
-                    } label: {
-                        if settings.homeCardSize == sz {
-                            Label(sz.label, systemImage: "checkmark")
-                        } else {
-                            Text(sz.label)
-                        }
-                    }
-                }
-            }
-            Section("Grouping") {
-                Toggle("By collection", isOn: $groupByCollection)
-            }
-        } label: {
-            Image(systemName: settings.homeViewLayout.icon)
+        Button { showingHomeViewOptions = true } label: {
+            Image(systemName: "square.grid.2x2")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(NightjarTheme.label)
                 .frame(width: 44, height: 44)
                 .glassSurface(cornerRadius: 22)
         }
-        .accessibilityLabel(LocalizedStringKey("View options"))
+        .accessibilityLabel(LocalizedStringKey("View"))
     }
 
     private var controllerHintPill: some View {
@@ -441,7 +430,7 @@ struct ContentView: View {
                 guard pressed else { return }
                 Task { @MainActor in
                     guard selectedGame == nil, browsingHost == nil else { return }
-                    let all = NightjarTab.allCases
+                    let all = visibleTabs
                     if let idx = all.firstIndex(of: tab) {
                         tab = all[(idx - 1 + all.count) % all.count]
                     }
@@ -451,7 +440,7 @@ struct ContentView: View {
                 guard pressed else { return }
                 Task { @MainActor in
                     guard selectedGame == nil, browsingHost == nil else { return }
-                    let all = NightjarTab.allCases
+                    let all = visibleTabs
                     if let idx = all.firstIndex(of: tab) {
                         tab = all[(idx + 1) % all.count]
                     }
@@ -472,29 +461,34 @@ struct ContentView: View {
     private var floatingBottomBar: some View {
         HStack(spacing: 10) {
             shellTabs(compact: false)
-            if tab != .settings {
-                Button {
-                    searching = true
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(NightjarTheme.label)
-                        .frame(width: NightjarTheme.tabBarHeight, height: NightjarTheme.tabBarHeight)
-                        .glassSurface(cornerRadius: NightjarTheme.tabBarHeight / 2)
-                }
+            Button {
+                if tab == .settings {
+                        settingsSearchRequested = true
+                        settingsSearchRequestID = UUID()
+                    }
+                else { searching = true }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(NightjarTheme.label)
+                    .frame(width: NightjarTheme.tabBarHeight, height: NightjarTheme.tabBarHeight)
+                    .glassSurface(cornerRadius: NightjarTheme.tabBarHeight / 2)
             }
+            .accessibilityLabel(Text("Search"))
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        // The parent already stops at the bottom safe area, clear of the home indicator.
     }
 
     private func shellTabs(compact: Bool) -> some View {
         let height: CGFloat = compact ? 48 : NightjarTheme.tabBarHeight
         return HStack(spacing: 4) {
-            ForEach(NightjarTab.allCases) { item in
+            ForEach(visibleTabs) { item in
                 let selected = tab == item
                 Button {
                     tab = item
+                    searching = false
+                    settingsSearchRequested = false
                     searchQuery = ""
                 } label: {
                     Group {
@@ -514,7 +508,7 @@ struct ContentView: View {
                             }
                         }
                     }
-                    .foregroundStyle(selected ? NightjarTheme.moonInk : NightjarTheme.labelSecondary)
+                    .foregroundStyle(selected ? NightjarTheme.moonInk : NightjarTheme.label)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
                         Capsule()

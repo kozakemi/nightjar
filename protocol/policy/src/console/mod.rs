@@ -7,6 +7,27 @@ pub mod hidden;
 pub mod merge;
 pub mod projections;
 
+/// Home's hero takes Continue first, then Favourites, then the library.
+/// Stable adapter values: 0 = library, 1 = continue, 2 = favourites.
+pub fn home_hero_source(continue_count: usize, favourite_count: usize) -> u8 {
+    if continue_count > 0 {
+        1
+    } else if favourite_count > 0 {
+        2
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn home_hero_source_priority() {
+    assert_eq!(home_hero_source(0, 0), 0);
+    assert_eq!(home_hero_source(0, 2), 2);
+    assert_eq!(home_hero_source(1, 2), 1);
+    assert_eq!(home_hero_source(1, 0), 1);
+}
+
 #[cfg(test)]
 mod tests;
 

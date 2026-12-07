@@ -524,3 +524,9 @@ fn the_verdict_serializes_with_stable_names() {
     assert_eq!(json["advice"][0]["advice"], "wired_or_quieter_wifi");
     assert_eq!(json["upscaler"]["verdict"], "fine");
 }
+
+#[test]
+fn ios_does_not_offer_an_unimplemented_upscaler() {
+    let small = StreamFacts { width: 1280, height: 720, ..stream() };
+    assert_eq!(recommend_upscaler(&small, &device(Platform::Ios), 1280, 720), Ok(RecommendedUpscaler::None));
+}

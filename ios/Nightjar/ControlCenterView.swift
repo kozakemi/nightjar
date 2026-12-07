@@ -1,21 +1,33 @@
 import SwiftUI
 import UIKit
+import NightjarCore
 
 enum ControlCenterTab: String, CaseIterable, Identifiable {
-    case quick = "Quick"
-    case picture = "Picture"
-    case audio = "Audio"
-    case controls = "Controls & PC"
+    case quick
+    case picture
+    case audio
+    case controls = "controls_pc"
 
     var id: String { rawValue }
 
+    private struct TabLabel: Decodable {
+        let key: String
+        let title: String
+    }
+
+    private static let labels: [TabLabel] = {
+        guard let json = nightjar_ios_control_center_tabs() else { return [] }
+        defer { nightjar_ios_string_free(json) }
+        let data = Data(String(cString: json).utf8)
+        return (try? JSONDecoder().decode([TabLabel].self, from: data)) ?? []
+    }()
+
+    static var allCases: [ControlCenterTab] {
+        labels.compactMap { ControlCenterTab(rawValue: $0.key) }
+    }
+
     var title: LocalizedStringKey {
-        switch self {
-        case .quick: return "Quick"
-        case .picture: return "Picture"
-        case .audio: return "Audio"
-        case .controls: return "Controls & PC"
-        }
+        LocalizedStringKey(Self.labels.first { $0.key == rawValue }?.title ?? rawValue)
     }
 }
 
@@ -70,6 +82,11 @@ struct ControlCenterView: View {
     var onQuitGame: () -> Void
     var onClose: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var store: HostStore
+    @State private var features = HostFeatures()
+    @State private var hostPage: HostPageKind?
+    @State private var showingShortcuts = false
     @State private var confirmQuitGame = false
     @State private var pendingPower: PcPowerAction?
 
@@ -80,56 +97,82 @@ struct ControlCenterView: View {
                 .ignoresSafeArea()
                 .onTapGesture { onClose() }
 
-            VStack(spacing: 0) {
-                headerBar
-                tabBar
-                    .padding(.top, 10)
-                    .padding(.bottom, 8)
+            GeometryReader { geometry in
+                let scale = effective.controlCenterScale.multiplier
+                let panelWidth = max(1, min(540, (geometry.size.width - 28) / scale))
+                let panelHeight = max(1, min(580, (geometry.size.height - 24) / scale))
+                let dock = nightjar_ios_control_center_is_dock(
+                    Float(geometry.size.width), Float(geometry.size.height),
+                    UIDevice.current.userInterfaceIdiom == .pad
+                )
+                VStack(spacing: 0) {
+                    headerBar
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 24).onEnded { drag in
+                            let outward = dock ? drag.translation.width : drag.translation.height
+                            let cross = dock ? drag.translation.height : drag.translation.width
+                            if outward > 72 && outward > abs(cross) { onClose() }
+                        })
+                    tabBar
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
 
-                Divider().overlay(NightjarTheme.hairline)
+                    Divider().overlay(NightjarTheme.hairline)
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        switch selectedTab {
-                        case .quick:
-                            quickPage
-                        case .picture:
-                            picturePage
-                        case .audio:
-                            audioPage
-                        case .controls:
-                            controlsPage
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            switch selectedTab {
+                            case .quick:
+                                quickPage
+                            case .picture:
+                                picturePage
+                            case .audio:
+                                audioPage
+                            case .controls:
+                                controlsPage
+                            }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
+                    .frame(maxHeight: .infinity)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    footerBar
                 }
-                .frame(maxHeight: 380)
-
-                Divider().overlay(NightjarTheme.hairline)
-
-                footerBar
+                .frame(width: panelWidth, height: panelHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous)
+                        .fill(NightjarTheme.surface.opacity(0.98))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [NightjarTheme.rimTop, NightjarTheme.rimBottom],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous))
+                .scaleEffect(scale)
+                .frame(width: panelWidth * scale, height: panelHeight * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: dock ? .trailing : .bottom)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
-            .frame(maxWidth: 540)
-            .background(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous)
-                    .fill(NightjarTheme.surface.opacity(0.98))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [NightjarTheme.rimTop, NightjarTheme.rimBottom],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: NightjarTheme.radiusPanel, style: .continuous))
-            .scaleEffect(effective.controlCenterScale.multiplier)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
         }
+        .accessibilityAction(.escape) { onClose() }
+        .task { features = await store.features(uuid: selection.host.id) }
+        .sheet(item: $hostPage) { page in
+            NavigationStack {
+                HostPageView(host: selection.host, kind: page, controller: controller)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { hostPage = nil } } }
+            }
+        }
+        .sheet(isPresented: $showingShortcuts) { ShortcutsView(onSend: { controller.sendShortcut($0) }) }
         .alert("Quit game?", isPresented: $confirmQuitGame) {
             Button("Quit game", role: .destructive) { onQuitGame() }
             Button("Cancel", role: .cancel) {}
@@ -216,7 +259,7 @@ struct ControlCenterView: View {
             ForEach(ControlCenterTab.allCases) { tab in
                 let selected = selectedTab == tab
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                         selectedTab = tab
                     }
                 } label: {
@@ -291,25 +334,18 @@ struct ControlCenterView: View {
                 }
             }
 
-            sectionLabel("Instant Replay")
-            HStack(spacing: 10) {
-                actionRowButton(
-                    title: "Save Clip",
-                    icon: "film.stack",
-                    active: false,
-                    action: onSaveReplayClip
-                )
-                actionRowButton(
-                    title: isRecording ? "Stop Rec" : "Record",
-                    icon: isRecording ? "stop.circle.fill" : "record.circle",
-                    active: isRecording,
-                    tint: isRecording ? NightjarTheme.dangerText : nil,
-                    action: onToggleRecording
-                )
+            Button { showingShortcuts = true } label: {
+                Label("Keyboard shortcuts", systemImage: "command").frame(maxWidth: .infinity)
+            }.buttonStyle(GlassControlButtonStyle())
+            if features.dvr {
+                Button { hostPage = .clips } label: { Label("Instant Replay", systemImage: "film.stack").frame(maxWidth: .infinity) }
+                    .buttonStyle(GlassControlButtonStyle())
             }
-
             sectionLabel("Stream Health")
             streamHealthCard
+            if features.doctor {
+                Button("Stream Doctor") { hostPage = .doctor }.buttonStyle(GlassControlButtonStyle())
+            }
         }
     }
 
@@ -459,6 +495,10 @@ struct ControlCenterView: View {
                 RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
                     .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
             )
+            if features.party {
+                Button("Party Audio") { hostPage = .party }.buttonStyle(GlassControlButtonStyle())
+            }
+
         }
     }
 
@@ -528,19 +568,24 @@ struct ControlCenterView: View {
                     .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
             )
 
+            if features.hub { Button("Hub profiles") { hostPage = .hub }.buttonStyle(GlassControlButtonStyle()) }
+            if features.folders { Button("Shared folders") { hostPage = .folders }.buttonStyle(GlassControlButtonStyle()) }
             sectionLabel("PC & Session")
             HStack(spacing: 10) {
+                if features.suspend {
                 actionRowButton(
                     title: isSuspended ? "Resume Game" : "Suspend Game",
                     icon: isSuspended ? "play.circle" : "pause.circle",
                     active: isSuspended,
                     action: onToggleSuspend
                 )
+                }
 
+                if features.sleep || features.restart || features.shutdown {
                 Menu {
-                    Button("Sleep PC", systemImage: "moon.zzz.fill") { onPowerAction(.sleep) }
-                    Button("Restart PC", systemImage: "arrow.clockwise") { pendingPower = .restart }
-                    Button("Shut down PC", systemImage: "power", role: .destructive) { pendingPower = .shutdown }
+                    if features.sleep { Button("Sleep PC", systemImage: "moon.zzz.fill") { onPowerAction(.sleep) } }
+                    if features.restart { Button("Restart PC", systemImage: "arrow.clockwise") { pendingPower = .restart } }
+                    if features.shutdown { Button("Shut down PC", systemImage: "power", role: .destructive) { pendingPower = .shutdown } }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "power")
@@ -558,6 +603,7 @@ struct ControlCenterView: View {
                         RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
                             .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
                     )
+                }
                 }
             }
         }
@@ -749,6 +795,14 @@ struct ControlCenterView: View {
     }
 }
 
+/// Performance telemetry always sits on a dark video scrim, independent of the launcher theme.
+private enum StreamHudInk {
+    static let primary = Color(hex: 0xF5F7FA)
+    static let secondary = Color(hex: 0xC7CDD9)
+    static let accent = Color(hex: 0xFF7596)
+    static let rim = Color.white.opacity(0.22)
+}
+
 /// Three-tier performance HUD (`Compact`, `Statistics`, `Debug`) matching Android's `PerformanceOverlay`.
 struct StreamPerformanceHud: View {
     let mode: PerformanceOverlayMode
@@ -776,11 +830,11 @@ struct StreamPerformanceHud: View {
         let dropsText = stats.map { "\($0.frameDrops) drop" } ?? "0 drop"
         return Text("\(dims.height)p · \(fpsText) · \(rttText) · \(dropsText)")
             .font(.caption2.monospacedDigit().weight(.semibold))
-            .foregroundStyle(NightjarTheme.label)
+            .foregroundStyle(StreamHudInk.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(Capsule().fill(Color.black.opacity(0.72)))
-            .overlay(Capsule().strokeBorder(NightjarTheme.rimTop, lineWidth: 0.75))
+            .overlay(Capsule().strokeBorder(StreamHudInk.rim, lineWidth: 0.75))
     }
 
     private var statisticsView: some View {
@@ -802,7 +856,7 @@ struct StreamPerformanceHud: View {
         .font(.caption2.monospacedDigit())
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.76)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NightjarTheme.rimTop, lineWidth: 0.75))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(StreamHudInk.rim, lineWidth: 0.75))
     }
 
     private var debugView: some View {
@@ -811,26 +865,26 @@ struct StreamPerformanceHud: View {
             HStack {
                 Text("DEBUG TELEMETRY")
                     .font(.caption2.monospaced().weight(.bold))
-                    .foregroundStyle(NightjarTheme.moonInk)
+                    .foregroundStyle(StreamHudInk.accent)
                 Spacer()
                 Button {
                     onCopyDebug(text)
                 } label: {
                     Image(systemName: "doc.on.doc")
                         .font(.caption2)
-                        .foregroundStyle(NightjarTheme.label)
+                        .foregroundStyle(StreamHudInk.primary)
                         .padding(4)
                 }
                 .buttonStyle(.plain)
             }
             Text(text)
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(NightjarTheme.label)
+                .foregroundStyle(StreamHudInk.primary)
         }
         .padding(10)
         .frame(maxWidth: 260, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.82)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NightjarTheme.rimTop, lineWidth: 0.75))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(StreamHudInk.rim, lineWidth: 0.75))
     }
 
     private var debugString: String {
@@ -851,10 +905,10 @@ struct StreamPerformanceHud: View {
     private func statPair(_ k: String, _ v: String) -> some View {
         HStack(spacing: 4) {
             Text(k)
-                .foregroundStyle(NightjarTheme.labelSecondary)
+                .foregroundStyle(StreamHudInk.secondary)
             Text(v)
                 .fontWeight(.semibold)
-                .foregroundStyle(NightjarTheme.label)
+                .foregroundStyle(StreamHudInk.primary)
         }
     }
 }

@@ -98,13 +98,19 @@ A native app for LG TVs on webOS 5 and later, built for the TV's 32-bit ARM user
 | Stream | `stream.rs` (launch and `Session::start`), `media.rs` (the `VideoDecoder` and `AudioRenderer` on NDL), `input.rs` (keys, pointer), `pads.rs` (controllers through `gamepad_types::Mapping` and the Controller settings), `extras.rs` (Quick Suspend, Instant Replay, the PC's sound switches), `guests.rs` (the Guests page) |
 | Settings, files | `settings.rs` (a stream's options from the shared desktop settings catalog), `paths.rs` (the data folder: `/media/developer/temp/nightjar` or the first writable fallback), `log.rs` (runtime log file) |
 
+## The iOS app
+
+The SwiftUI app lives in `ios/Nightjar/`. Supported scalar preference keys, defaults and numeric ranges/steps are declared as `ios_setting` entries in `protocol/policy/settings.toml`; `scripts/generate-settings.py` writes [`SettingsCatalogGen.swift`](../ios/Nightjar/SettingsCatalogGen.swift), including global reset. [`SettingsStore.swift`](../ios/Nightjar/SettingsStore.swift) binds those descriptors to `UserDefaults`, and [`SettingsPreference.swift`](../ios/Nightjar/SettingsPreference.swift) validates persisted values. The per-PC/game override stores and platform enum labels remain Swift-owned. UI parity progress is tracked in [iOS ↔ Android parity](ios-android-parity.md).
+
+The UI entry is `NightjarApp.swift`; `AppAppearance.swift` stores/resolves the System or fixed theme choice, `AppAppearanceBridge.swift` observes window appearance, and `Theme.swift` exposes the observable palette; Home and the standalone library share `HomeView.swift`/`LibraryView.swift`; `HomeViewOptions.swift` draws the View sheet and binds shared console grouping, sort choices and ordering through `protocol/ios/src/ui.rs`. Named profiles and their editor are `ProfilesView.swift` over `SettingsStore.swift`; shortcuts and physical button mapping are `ShortcutsView.swift`/`ControllerMappingView.swift`, with rules/codecs exposed by `protocol/ios/src/ui.rs`. `HostPages.swift` draws the capability-gated PC tools and stream extras; `protocol/ios/src/host_ui.rs` owns pinned native requests and cancellable transfers. `protocol/ios/src/stream.rs` binds the shared curtain, connection-stage and doctor policies to the running stream. Test the ABI with `cargo test -p nightjar-ios --lib --locked` from `protocol/`, and changed shared policies with their narrow module tests.
+
 ## Checklists
 
 ### A setting
 
 Desktop:
 
-1. Declare the setting in `protocol/policy/settings.toml` and run `python scripts/generate-settings.py` (which updates `protocol/policy/src/settings_catalog_gen.rs`, `protocol/desktop-config/src/config/defaults_gen.rs`, `app/src/main/java/com/limelight/preferences/SettingsCatalogGen.java`, and `docs/settings.md`), then add the field to [`Settings`](../protocol/desktop-config/src/config.rs) with a doc comment and its default. A stored name is never renamed: an old value is read with a serde alias or in [`migrate`](../protocol/desktop-config/src/config/migrate.rs). Per-PC and per-game values are [`Overrides`](../protocol/desktop-config/src/config/profiles.rs).
+1. Declare the setting in `protocol/policy/settings.toml` and run `python scripts/generate-settings.py` (which updates `protocol/policy/src/settings_catalog_gen.rs`, `protocol/desktop-config/src/config/defaults_gen.rs`, `app/src/main/java/com/limelight/preferences/SettingsCatalogGen.java`, `ios/Nightjar/SettingsCatalogGen.swift`, and `docs/settings.md`), then add the field to [`Settings`](../protocol/desktop-config/src/config.rs) with a doc comment and its default. A stored name is never renamed: an old value is read with a serde alias or in [`migrate`](../protocol/desktop-config/src/config/migrate.rs). Per-PC and per-game values are [`Overrides`](../protocol/desktop-config/src/config/profiles.rs).
 2. A row in [`settings_rows`](../protocol/desktop-ui/src/ui/settings.rs), in the section the setting belongs to.
 3. Its words: the English literal inside [`tr`, `trf`, `en`](../protocol/desktop-config/src/strings.rs) is the key, and every language needs an entry for it in `protocol/desktop-config/src/strings/<code>.jsonl`; `python tools/i18n.py apply` writes new keys there. A test fails for a missing one.
 4. Tests in `protocol/desktop-ui/src/ui/settings_tests.rs`.
@@ -139,6 +145,7 @@ Add it to [`Feature`](../protocol/policy/src/http/capabilities.rs) with the evid
 | A policy | Its module tests, and recorded traces under `protocol/policy/tests/traces/` replayed by `protocol/policy/tests/traces.rs` |
 | Desktop UI | `protocol/desktop-ui/src/ui/tests.rs` draws pages and dialogs without a window; `protocol/desktop-ui/src/shot.rs` rasterises them for screenshots. |
 | Android | `gradlew :app:testNonRootDebugUnitTest --tests <class>` (JUnit and Robolectric, under `app/src/test/java/`). The unit tests do not compile the JNI code: `gradlew :app:externalNativeBuildNonRootDebug` does. `scripts/test-native.sh` runs the native C tests, `scripts/emulator-smoke.py` drives the app on an emulator. |
+| iOS settings | `python3 scripts/test_generate_settings.py`, plus the host-runnable Swift storage tests in [Building](building.md#ios-settings-checks). |
 | Documentation | `node scripts/check-doc-links.mjs`, and `scripts/generate-settings.py` leaving `docs/settings.md` unchanged |
 
 [Building](building.md) has the toolchains each of these needs.

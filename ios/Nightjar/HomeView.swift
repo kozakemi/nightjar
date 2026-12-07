@@ -1,4 +1,5 @@
 import SwiftUI
+import NightjarCore
 
 /// Mirrors Android's `ConsoleHomeActivity`: SetupCard, Hero carousel with ambient color, shelves, and Grid/Rows/List library.
 struct HomeView: View {
@@ -6,13 +7,17 @@ struct HomeView: View {
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    var libraryOnly = false
+    var favoritesOnly = false
     var searchQuery: String
     @Binding var selectedHostUuid: String?
     @Binding var groupByCollection: Bool
     @Binding var ambientColor: Color?
     var onOpenPCs: () -> Void
     var onSelectGame: (GameSelection) -> Void
+    var onHeroArtwork: (UIImage?) -> Void = { _ in }
 
+    @State private var showingLibrary = false
     @State private var activeHeroId: String?
     @State private var multiHostPrompt: LibraryEntry?
 
@@ -36,25 +41,27 @@ struct HomeView: View {
     }
 
     private var allGames: [GameSelection] {
-        let items = scopedHosts.flatMap { host in
+        let available = scopedHosts.flatMap { host in
             (store.appsByHost[host.id] ?? []).map { GameSelection(host: host, app: $0) }
         }
-        guard !searchQuery.isEmpty else { return items }
+        let items = favoritesOnly ? available.filter { store.isFavorite(hostUuid: $0.host.id, appId: $0.app.id) } : available
+        guard !searchQuery.isEmpty else { return items.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending } }
         return items.filter {
             $0.app.name.localizedCaseInsensitiveContains(searchQuery)
                 || $0.host.entry.name.localizedCaseInsensitiveContains(searchQuery)
         }
     }
 
+    private var heroSource: UInt8 {
+        nightjar_ios_home_hero_source(UInt32(continueGames.count), UInt32(favoriteGames.count))
+    }
+
     private var heroGames: [GameSelection] {
-        let sorted = allGames.sorted { a, b in
-            if a.app.running != b.app.running { return a.app.running }
-            let ta = store.lastPlayed(hostUuid: a.host.id, appId: a.app.id) ?? 0
-            let tb = store.lastPlayed(hostUuid: b.host.id, appId: b.app.id) ?? 0
-            if ta != tb { return ta > tb }
-            return a.app.name.localizedCaseInsensitiveCompare(b.app.name) == .orderedAscending
+        switch heroSource {
+        case 1: return continueGames
+        case 2: return favoriteGames
+        default: return Array(allGames.prefix(5))
         }
-        return Array(sorted.prefix(6))
     }
 
     private var activeHero: GameSelection? {
@@ -67,7 +74,7 @@ struct HomeView: View {
     private var recentGames: [GameSelection] {
         allGames
             .compactMap { item -> (GameSelection, TimeInterval)? in
-                guard let ts = store.lastPlayed(hostUuid: item.host.id, appId: item.app.id) else { return nil }
+                guard let ts = playedTimestamp(item), ts > 0 else { return nil }
                 return (item, ts)
             }
             .sorted { $0.1 > $1.1 }
@@ -111,23 +118,15 @@ struct HomeView: View {
         allGames.contains { !$0.app.collections.isEmpty }
     }
 
-    private var collectionSections: [(name: String, items: [LibraryEntry])] {
-        var byName: [String: [LibraryEntry]] = [:]
-        var ungrouped: [LibraryEntry] = []
-        for entry in libraryEntries {
-            if entry.primary.app.collections.isEmpty {
-                ungrouped.append(entry)
-            } else {
-                for col in entry.primary.app.collections {
-                    byName[col, default: []].append(entry)
-                }
-            }
-        }
-        var sections = byName.keys.sorted().map { (name: $0, items: byName[$0] ?? []) }
-        if !ungrouped.isEmpty {
-            sections.append((name: String(localized: "Other"), items: ungrouped))
-        }
-        return sections
+    private func playedTimestamp(_ item: GameSelection) -> TimeInterval? {
+        let local = store.lastPlayed(hostUuid: item.host.id, appId: item.app.id) ?? 0
+        let host = TimeInterval(item.app.metadata?.last_played ?? 0)
+        return max(local, host) > 0 ? max(local, host) : nil
+    }
+
+    private var presentation: HomePresentation {
+        HomePresentation.project(libraryEntries.map(\.primary), store: store, settings: settings,
+                                 group: groupByCollection ? .collection : nil)
     }
 
     private var gridColumns: [GridItem] {
@@ -143,84 +142,88 @@ struct HomeView: View {
 
     private var shelfCardWidth: CGFloat {
         switch settings.homeCardSize {
-        case .small: return 96
-        case .medium: return 114
-        case .large: return 136
+        case .small: return 108
+        case .medium: return 144
+        case .large: return 187
         }
     }
 
     var body: some View {
-        ScrollView {
-            if pairedHosts.isEmpty {
-                emptyState(
-                    title: "No games here yet",
-                    subtitle: "Add and pair a PC to bring your library and recent games to Home.",
-                    showButton: true
-                )
-                .frame(maxWidth: .infinity, minHeight: 440)
-            } else if allGames.isEmpty {
-                if !store.loadingAppsHosts.isEmpty {
-                    ProgressView("Loading games…")
-                        .tint(NightjarTheme.moonInk)
-                        .foregroundStyle(NightjarTheme.labelSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 360)
-                } else {
+        GeometryReader { viewport in
+            ScrollView {
+                if pairedHosts.isEmpty {
                     emptyState(
-                        title: searchQuery.isEmpty ? "No games found" : "No matches",
-                        subtitle: searchQuery.isEmpty
-                            ? "Make sure your paired PC is online and has apps configured in Sunshine."
-                            : "Try a different search or pull down to refresh.",
-                        showButton: false
+                        title: "No PCs yet",
+                        subtitle: "Pair Nightjar with a PC to see its games here.",
+                        showButton: true
                     )
-                    .frame(maxWidth: .infinity, minHeight: 360)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 22) {
-                    if !settings.homeSetupCardDismissed && searchQuery.isEmpty {
-                        setupSummaryCard
+                    .frame(maxWidth: .infinity, minHeight: 440)
+                } else if allGames.isEmpty {
+                    if libraryOnly && favoritesOnly && store.loadingAppsHosts.isEmpty {
+                        emptyState(title: "No favorites", subtitle: "Mark a game as a favorite to find it here.", showButton: false)
+                            .frame(maxWidth: .infinity, minHeight: 360)
+                    } else if !store.loadingAppsHosts.isEmpty {
+                        ProgressView("Loading games…")
+                            .tint(NightjarTheme.moonInk)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 360)
+                    } else {
+                        emptyState(
+                            title: searchQuery.isEmpty ? "No games found" : "No matches",
+                            subtitle: searchQuery.isEmpty
+                                ? "Make sure your paired PC is online and has games in its library."
+                                : "Try a different search or pull down to refresh.",
+                            showButton: searchQuery.isEmpty
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 360)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 22) {
+                        if !libraryOnly && !settings.homeSetupCardDismissed && searchQuery.isEmpty {
+                            setupSummaryCard
+                                .padding(.horizontal, 16)
+                        }
+
+                        if !libraryOnly && settings.consoleHomeEnabled && !heroGames.isEmpty && searchQuery.isEmpty {
+                            heroCarouselSection(viewport: viewport.size)
+                        }
+
+                        if !libraryOnly && settings.consoleHomeEnabled && heroSource != 2 && !favoriteGames.isEmpty && searchQuery.isEmpty {
+                            shelfSection(
+                                title: "Favorites",
+                                items: favoriteGames
+                            )
+                        }
+
+                        if !libraryOnly && settings.consoleHomeEnabled && !recentGames.isEmpty && searchQuery.isEmpty {
+                            shelfSection(
+                                title: "Recently played",
+                                items: recentGames
+                            )
+                        }
+
+                        allGamesSection
                             .padding(.horizontal, 16)
                     }
-
-                    if !heroGames.isEmpty && searchQuery.isEmpty {
-                        heroCarouselSection
-                    }
-
-                    if !continueGames.isEmpty && searchQuery.isEmpty {
-                        shelfSection(
-                            title: "Continue playing",
-                            icon: "play.circle.fill",
-                            items: continueGames
-                        )
-                    }
-
-                    if !favoriteGames.isEmpty && searchQuery.isEmpty {
-                        shelfSection(
-                            title: "Favorites",
-                            icon: "star.fill",
-                            items: favoriteGames
-                        )
-                    }
-
-                    if !recentGames.isEmpty && searchQuery.isEmpty {
-                        shelfSection(
-                            title: "Recently played",
-                            icon: "clock.fill",
-                            items: recentGames
-                        )
-                    }
-
-                    allGamesSection
-                        .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 114)
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 114)
+            }
+            .refreshable {
+                await store.loadAllApps()
             }
         }
-        .refreshable {
-            await store.loadAllApps()
+        .sheet(isPresented: $showingLibrary) {
+            LibraryView(initialHostUuid: selectedHostUuid, onSelectGame: onSelectGame)
         }
         .onAppear { syncAmbientColor() }
         .onChange(of: activeHeroId) { _, _ in syncAmbientColor() }
+        .onChange(of: heroGames.map(\.id)) { _, ids in
+            if activeHeroId == nil || !ids.contains(activeHeroId ?? "") {
+                activeHeroId = ids.first
+            }
+            syncAmbientColor()
+        }
         .onChange(of: store.coverAccents) { _, _ in syncAmbientColor() }
         .onChange(of: selectedHostUuid) { _, _ in
             activeHeroId = heroGames.first?.id
@@ -236,7 +239,7 @@ struct HomeView: View {
         ) {
             if let entry = multiHostPrompt {
                 ForEach(entry.copies) { copy in
-                    Button("\(copy.host.entry.name) (\(copy.host.isOnline ? String(localized: "Online") : String(localized: "Offline")))") {
+                    Button("\(store.displayName(for: copy.host)) (\(copy.host.isOnline ? String(localized: "Online") : String(localized: "Offline")))") {
                         multiHostPrompt = nil
                         onSelectGame(copy)
                     }
@@ -251,64 +254,77 @@ struct HomeView: View {
     // MARK: - Setup Card (`view_home_setup_card.xml`)
 
     private var setupSummaryCard: some View {
-        HStack(spacing: 12) {
+        let host = scopedHosts.first
+        let config = settings.effective(hostUuid: host?.id ?? "", appId: -1)
+        let dimensions = config.resolution.dimensions
+        let bitrate = config.automaticBitrate
+            ? Int(nightjar_ios_default_bitrate(UInt32(dimensions.width), UInt32(dimensions.height), UInt32(config.frameRate.rawValue))) / 1000
+            : Int(config.bitrateMbps.rounded())
+        return HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Automatic stream setup")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(NightjarTheme.label)
-                Text("\(settings.resolution.rawValue) · \(settings.frameRate.rawValue) FPS · \(Int(settings.bitrateMbps.rounded())) Mbps")
-                    .font(.caption)
+                if let host {
+                    Text("Ready for this device and \(store.displayName(for: host))")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(NightjarTheme.label)
+                }
+                Text(verbatim: "\(dimensions.width) × \(dimensions.height), \(config.frameRate.rawValue) FPS, \(bitrate) Mbps · \(config.hdrEnabled ? "HDR" : "SDR") · \(setupCodecName(config.codec))")
+                    .font(.system(size: 13))
                     .foregroundStyle(NightjarTheme.labelSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button {
                 withAnimation(.easeOut(duration: 0.18)) {
                     settings.homeSetupCardDismissed = true
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(NightjarTheme.labelSecondary)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(NightjarTheme.surfaceHighest))
+                    .font(.system(size: 16))
+                    .foregroundStyle(NightjarTheme.label)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(LocalizedStringKey("Dismiss"))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .glassSurface(cornerRadius: NightjarTheme.radiusControl)
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .padding(.vertical, 10)
+        .background(NightjarTheme.glassFill, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func setupCodecName(_ codec: StreamCodec) -> String {
+        switch codec {
+        case .auto: return String(localized: "Codec chosen when streaming starts")
+        case .h264: return "H.264"
+        case .hevc: return "HEVC"
+        case .av1: return "AV1"
+        }
     }
 
     // MARK: - Hero Carousel (`console_hero_phone.xml`)
 
-    private var heroCarouselSection: some View {
+    private func heroCarouselSection(viewport: CGSize) -> some View {
         let hero = activeHero ?? heroGames[0]
-        let cardWidth: CGFloat = sizeClass == .regular ? 180 : 156
+        let cardWidth: CGFloat = min(viewport.width * 216 / 412, max(228, viewport.height - 280) / 1.5)
+        let sideInset = max(0, (viewport.width - cardWidth) / 2)
         let cardHeight: CGFloat = cardWidth * 1.5
-        let ts = store.lastPlayed(hostUuid: hero.host.id, appId: hero.app.id)
+        let ts = playedTimestamp(hero)
 
         return VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(hero.app.name)
-                    .font(.title2.weight(.bold))
+                    .font(NightjarTheme.font(size: 34, weight: .semibold))
                     .foregroundStyle(NightjarTheme.label)
                     .lineLimit(1)
-                HStack(spacing: 6) {
-                    if hero.app.running {
-                        Circle()
-                            .fill(NightjarTheme.ok)
-                            .frame(width: 7, height: 7)
-                        Text("Running on \(hero.host.entry.name)")
-                            .foregroundStyle(NightjarTheme.ok)
-                    } else if let ts {
-                        Text("\(store.relativePlayedText(for: ts)) · \(hero.host.entry.name)")
-                            .foregroundStyle(NightjarTheme.labelSecondary)
+                Group {
+                    if let ts {
+                        Text(store.relativePlayedText(for: ts))
                     } else {
-                        Text(hero.host.entry.name)
-                            .foregroundStyle(NightjarTheme.labelSecondary)
+                        Text("On \(store.displayName(for: hero.host))")
                     }
                 }
+                .foregroundStyle(NightjarTheme.labelSecondary)
                 .font(.subheadline)
                 .lineLimit(1)
             }
@@ -316,7 +332,7 @@ struct HomeView: View {
             .padding(.horizontal, 20)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
+                HStack(spacing: -cardWidth * (1 - 258.0 / 290.0)) {
                     ForEach(heroGames) { item in
                         let isFocused = item.id == hero.id
                         Button {
@@ -332,17 +348,17 @@ struct HomeView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 20)
                 .padding(.vertical, 4)
             }
+            .contentMargins(.horizontal, sideInset, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $activeHeroId)
+            .scrollPosition(id: $activeHeroId, anchor: .center)
 
             Button {
                 onSelectGame(hero)
             } label: {
                 Label(hero.app.running ? LocalizedStringKey("Resume") : LocalizedStringKey("Play"), systemImage: "play.fill")
-                    .frame(minWidth: 190)
+                    .frame(width: 170, height: 28)
             }
             .buttonStyle(RubyPlayButtonStyle())
         }
@@ -364,49 +380,43 @@ struct HomeView: View {
                 }
                 .clipped()
 
-            HStack {
-                if item.app.hdrSupported {
-                    Text("HDR")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.black.opacity(0.65)))
-                }
-                Spacer()
-                if item.app.running {
-                    Circle()
-                        .fill(NightjarTheme.ok)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(NightjarTheme.canvas, lineWidth: 2))
-                }
+            if item.app.running {
+                Circle()
+                    .fill(NightjarTheme.ok)
+                    .frame(width: 9, height: 9)
+                    .padding(6)
+                    .background(Circle().fill(Color.black.opacity(0.65)))
+                    .padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
-            .padding(8)
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: NightjarTheme.radiusControl, style: .continuous)
-                .strokeBorder(focused ? NightjarTheme.moonInk : NightjarTheme.rimTop, lineWidth: focused ? 2 : 1)
-        )
-        .scaleEffect(focused ? 1.0 : 0.94)
+        .scaleEffect(focused ? 1 : 232.0 / 290.0, anchor: UnitPoint(x: 0.5, y: 150.0 / 435.0))
         .animation(.easeOut(duration: 0.16), value: focused)
     }
 
     // MARK: - Horizontal Shelves
 
-    private func shelfSection(title: LocalizedStringKey, icon: String, items: [GameSelection]) -> some View {
+    private func shelfSection(title: LocalizedStringKey, items: [GameSelection]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(title, systemImage: icon)
-                    .font(.headline)
-                    .foregroundStyle(NightjarTheme.label)
-                Spacer()
-                Text("\(items.count)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(NightjarTheme.labelSecondary)
+            Button { showingLibrary = true } label: {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.system(size: 20))
+                        .foregroundStyle(NightjarTheme.label)
+                    Text("\(items.count)")
+                        .font(.system(size: 14))
+                        .foregroundStyle(NightjarTheme.labelSecondary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 16))
+                        .foregroundStyle(NightjarTheme.label)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
             }
-            .padding(.horizontal, 16)
+            .buttonStyle(.plain)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
@@ -431,7 +441,7 @@ struct HomeView: View {
                     .font(.headline)
                     .foregroundStyle(NightjarTheme.label)
                 Spacer()
-                if searchQuery.isEmpty && hasCollections {
+                if libraryOnly && searchQuery.isEmpty && hasCollections {
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             groupByCollection.toggle()
@@ -450,28 +460,36 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if !libraryOnly && searchQuery.isEmpty {
+                    Button("See all") { showingLibrary = true }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(NightjarTheme.moonInk)
+                }
                 Text("\(libraryEntries.count)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(NightjarTheme.labelSecondary)
             }
 
-            if groupByCollection && searchQuery.isEmpty && hasCollections {
-                ForEach(collectionSections, id: \.name) { section in
+            let entriesByID = Dictionary(uniqueKeysWithValues: libraryEntries.map { ($0.id, $0) })
+            if searchQuery.isEmpty && presentation.group != .none {
+                ForEach(presentation.rows) { section in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(section.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.labelSecondary)
-                            Spacer()
-                            Text("\(section.items.count)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.labelSecondary)
+                        if presentation.rows.count > 1 || section.title != "All Games" {
+                            HStack {
+                                Text(LocalizedStringKey(section.title))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(NightjarTheme.labelSecondary)
+                                Spacer()
+                                Text("\(section.games.count)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(NightjarTheme.labelSecondary)
+                            }
                         }
-                        libraryEntriesView(section.items)
+                        libraryEntriesView(section.games.compactMap { entriesByID[$0] })
                     }
                 }
             } else {
-                libraryEntriesView(libraryEntries)
+                libraryEntriesView(presentation.order.compactMap { entriesByID[$0] })
             }
         }
     }
@@ -500,9 +518,12 @@ struct HomeView: View {
                 }
             }
         case .rows:
-            LazyVStack(spacing: 10) {
-                ForEach(entries) { entry in
-                    rowCard(for: entry, compact: false)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(entries) { entry in
+                        GameCoverCard(host: entry.primary.host, app: entry.primary.app) { openEntry(entry) }
+                            .frame(width: shelfCardWidth)
+                    }
                 }
             }
         case .list:
@@ -592,9 +613,11 @@ struct HomeView: View {
     private func syncAmbientColor() {
         guard let hero = activeHero else {
             ambientColor = nil
+            onHeroArtwork(nil)
             return
         }
         ambientColor = store.coverAccent(hostUuid: hero.host.id, appId: hero.app.id)
+        onHeroArtwork(store.cover(hostUuid: hero.host.id, appId: hero.app.id))
     }
 
     private func emptyState(title: LocalizedStringKey, subtitle: LocalizedStringKey, showButton: Bool) -> some View {

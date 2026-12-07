@@ -2,17 +2,29 @@ import SwiftUI
 import UIKit
 import NightjarCore
 
-/// Nightjar 7.0 Obsidian Ruby settings view: search, 4 main sections (Recommended, Controls, Audio, App), and foldable More settings.
+/// Android-ordered settings overview with searchable sections and focused sub-pages.
 struct SettingsView: View {
     @EnvironmentObject private var store: HostStore
     @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var selectedPage: Page = .recommended
+    @State private var toolsHost: HostSummary?
+    @State private var overrideScope: OverrideScope?
     @EnvironmentObject private var pinStore: PinLockStore
     private let engineVersion = String(cString: nightjar_ios_version())
 
-    @State private var searchQuery = ""
+    @Binding var searchQuery: String
+    @Binding var searchRequested: Bool
+    var searchRequestID: UUID
+    var onDetailChange: (Bool) -> Void = { _ in }
+    @State private var navigationPath: [Page] = []
+    @FocusState private var searchFocused: Bool
     @State private var showingPinSettings = false
     @State private var showingControllerStudio = false
     @State private var showingHelp = false
+    @State private var confirmingReset = false
+    @State private var showingShortcuts = false
+    @State private var appMoreExpanded = false
 
     private struct StreamPreset: Identifiable {
         let id: String
@@ -34,63 +46,269 @@ struct SettingsView: View {
         !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private func matches(_ keywords: String...) -> Bool {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return true }
-        return keywords.contains { $0.localizedCaseInsensitiveContains(q) }
+    private enum Page: String, CaseIterable, Identifiable {
+        case recommended = "Recommended"
+        case controller = "Controller"
+        case input = "Touch & keyboard"
+        case audio = "Audio"
+        case app = "App"
+        case presets = "Presets"
+        case profiles = "Profiles"
+        case video = "Video"
+        case display = "Display"
+        case streaming = "Streaming"
+        case advanced = "Advanced"
+        case debug = "Debug"
+
+        var id: String { rawValue }
+        var folded: Bool { [.presets, .profiles, .video, .display, .streaming, .advanced, .debug].contains(self) }
+
+        var icon: String {
+            switch self {
+            case .recommended: return "star"
+            case .controller: return "gamecontroller"
+            case .input: return "keyboard"
+            case .audio: return "speaker.wave.2"
+            case .app: return "gearshape"
+            case .presets: return "slider.horizontal.3"
+            case .profiles: return "folder"
+            case .video: return "film"
+            case .display: return "display"
+            case .streaming: return "network"
+            case .advanced: return "slider.horizontal.3"
+            case .debug: return "stethoscope"
+            }
+        }
     }
 
+    // Search the actual localized row labels, including controls behind More settings.
+    // English source labels remain searchable when a different app language is selected.
+    private func matches(_ page: Page) -> Bool {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        return ([page.rawValue] + searchLabels(page)).contains {
+            $0.localizedCaseInsensitiveContains(query)
+                || NSLocalizedString($0, comment: "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private func searchLabels(_ page: Page) -> [String] {
+        switch page {
+        case .recommended:
+            return ["Resolution", "Frame Rate", "Bitrate", "Automatic bitrate", "HDR", "Video fit", "Tone", "Console Home"]
+        case .controller:
+            return ["Controller rumble haptics", "On-screen controller by default", "Controller opacity",
+                    "Vibrate on press", "Auto-hide on-screen controls", "Trigger dead zone", "Flip face buttons",
+                    "Stream exit shortcut", "Controller Studio", "Stick dead zone", "Button mapping"]
+        case .input:
+            return ["Touch mode", "Trackpad sensitivity", "Invert scroll direction", "PC keyboard size",
+                    "PC keyboard opacity", "Mouse speed", "Keyboard shortcuts"]
+        case .audio:
+            return ["Audio channels", "Stereo", "Surround", "Mute audio by default", "Microphone gain",
+                    "Echo cancellation and noise suppression", "Play audio on PC too"]
+        case .app:
+            return ["Theme", "Follow system", "Dark", "Light", "OLED Black", "High Contrast", "Start screen", "Local Network",
+                    "Language", "Client", "Engine", "Version", "App PIN Lock", "Help & FAQ",
+                    "Export problem report", "Reset to defaults"]
+        case .presets: return ["Presets", "Resolution", "Frame Rate", "Bitrate", "720p 60", "1080p 60", "1080p 120", "1440p 120", "4K 60"]
+        case .profiles: return ["Profiles", "Create profile", "Rename", "Active profile"]
+        case .video:
+            return ["Automatic bitrate", "Full color range", "SDR 10-bit", "Resolution", "Frame Rate", "Bitrate", "HDR", "Video Codec", "Automatic", "H.264", "HEVC", "AV1", "YUV 4:4:4"]
+        case .display:
+            return ["Scaling mode", "Fit", "Fill", "Stretch", "Image sharpening", "External display", "Stream orientation"]
+        case .advanced: return ["PC tools", "Per-PC settings", "Overrides"]
+        case .debug: return ["Export problem report", "Engine", "Version", "Local Network", "AV1"]
+        case .streaming:
+            return ["Performance overlay", "Overlay position", "Control Center size", "Wait through network dropouts", "Recover interrupted streams", "Reconnect"]
+        }
+    }
+
+    private var isWide: Bool { sizeClass == .regular }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                searchBar
-
-                if matches("Recommended", "Preset", "Resolution", "Frame Rate", "Bitrate", "HDR", "Quality", "Smoothness") {
-                    recommendedSection
-                }
-
-                if matches("Controls", "Touch", "Haptics", "Rumble", "Trackpad", "Sensitivity", "Scroll", "Controller", "Opacity", "Deadzone", "Studio", "Shortcut", "Exit", "Quit", "Vibrate", "Auto-hide") {
-                    controlsSection
-                }
-
-                if matches("Audio", "Channels", "Stereo", "Surround", "Mute", "PC speakers") {
-                    audioSection
-                }
-
-                if matches("App", "Theme", "Dark", "Light", "OLED", "Contrast", "Start screen", "PIN", "Lock", "Help", "FAQ", "Local Network", "Language", "About", "Version", "Report", "Reset") {
-                    appSection
-                }
-
-                if !isSearching {
-                    moreSettingsToggle
-                }
-
-                if settings.settingsMoreExpanded || isSearching {
-                    if matches("Video", "Codec", "H.264", "HEVC", "AV1", "YUV", "4:4:4") {
-                        videoAdvancedSection
-                    }
-
-                    if matches("Display", "Image", "Scaling", "Fit", "Fill", "Stretch", "Sharpening", "External display", "Orientation", "Landscape", "Portrait", "Rotate") {
-                        displaySection
-                    }
-
-                    if matches("Streaming", "Performance", "Overlay", "Recover", "Reconnect", "Control Center", "Size") {
-                        streamingSection
-                    }
+        NavigationStack(path: $navigationPath) {
+            HStack(spacing: 0) {
+                overview.frame(maxWidth: isWide ? 320 : .infinity)
+                if isWide {
+                    Divider().overlay(NightjarTheme.hairline)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(LocalizedStringKey(selectedPage.rawValue))
+                            .font(.title2.weight(.semibold)).foregroundStyle(NightjarTheme.label).padding(20)
+                        detail(selectedPage)
+                    }.frame(maxWidth: .infinity)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 108)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Page.self) { page in
+                detail(page)
+                    .navigationTitle(Text(LocalizedStringKey(page.rawValue)))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                    .toolbarBackground(NightjarTheme.surface, for: .navigationBar)
+            }
         }
+        .tint(NightjarTheme.moonInk)
+        .onAppear { onDetailChange(!isWide && !navigationPath.isEmpty) }
+        .onDisappear { onDetailChange(false) }
+        .onChange(of: navigationPath) { _, path in onDetailChange(!isWide && !path.isEmpty) }
+        .onChange(of: searchRequestID) { _, _ in
+            navigationPath = []
+            searchFocused = true
+        }
+        .onChange(of: searchRequested) { _, requested in
+            if requested {
+                navigationPath = []
+                searchFocused = true
+            } else {
+                searchFocused = false
+                searchQuery = ""
+            }
+        }
+        .sheet(item: $toolsHost) { HostToolsView(host: $0) }
+        .sheet(item: $overrideScope) { StreamOverrideSheet(scope: $0) }
         .sheet(isPresented: $showingPinSettings) {
             PinLockSettingsSheet(pinStore: pinStore)
         }
         .sheet(isPresented: $showingControllerStudio) {
             ControllerStudioView()
         }
+        .sheet(isPresented: $showingShortcuts) { ShortcutsView() }
         .sheet(isPresented: $showingHelp) {
             HelpTopicsView()
+        }
+        .alert("Reset global settings?", isPresented: $confirmingReset) {
+            Button("Reset to defaults", role: .destructive) { settings.resetDefaults() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restores streaming and app preferences to their defaults. Saved PCs, PIN lock and per-PC/game overrides are kept.")
+        }
+    }
+
+    private var overview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if searchRequested || isSearching { searchBar }
+                VStack(spacing: 0) {
+                    ForEach(Page.allCases.filter { !$0.folded && matches($0) }) { page in
+                        sectionLink(page)
+                        overviewDivider
+                    }
+                    if !isSearching { moreSettingsToggle }
+                    if settings.settingsMoreExpanded || isSearching {
+                        ForEach(Page.allCases.filter { $0.folded && matches($0) }) { page in
+                            overviewDivider
+                            sectionLink(page)
+                        }
+                    }
+                }
+                .background(NightjarTheme.surface, in: RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup))
+                .overlay(RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup).strokeBorder(NightjarTheme.hairline))
+                if isSearching && !Page.allCases.contains(where: matches) {
+                    ContentUnavailableView.search(text: searchQuery)
+                        .foregroundStyle(NightjarTheme.labelSecondary)
+                }
+            }
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 108)
+        }
+        .background { NightjarStageBackdrop() }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var overviewDivider: some View {
+        Divider().overlay(NightjarTheme.hairline).padding(.leading, 50).padding(.trailing, 14)
+    }
+
+    private func detail(_ page: Page) -> some View {
+        ScrollView {
+            pageContent(page)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .padding(16).padding(.bottom, 108)
+        }.background { NightjarStageBackdrop() }
+    }
+
+    @ViewBuilder
+    private func sectionLink(_ page: Page) -> some View {
+        if isWide {
+            Button { selectedPage = page } label: { sectionLinkLabel(page) }
+                .buttonStyle(.plain)
+                .accessibilityValue(selectedPage == page ? Text("Selected") : Text(""))
+        } else {
+            NavigationLink(value: page) { sectionLinkLabel(page) }.buttonStyle(.plain)
+        }
+    }
+
+    private func sectionLinkLabel(_ page: Page) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: page.icon)
+                .font(.system(size: 22))
+                .foregroundStyle(NightjarTheme.label)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LocalizedStringKey(page.rawValue))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(NightjarTheme.label)
+                sectionSummary(page)
+                    .font(.system(size: 13))
+                    .foregroundStyle(NightjarTheme.labelSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14))
+                .foregroundStyle(NightjarTheme.labelSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+        .background(isWide && selectedPage == page ? NightjarTheme.rubySoft : .clear)
+    }
+
+    @ViewBuilder
+    private func sectionSummary(_ page: Page) -> some View {
+        switch page {
+        case .profiles: Text(settings.activeProfile?.name ?? String(localized: "Global settings"))
+        case .recommended: Text("Quick presets for smoothness, quality, and HDR.")
+        case .presets: Text("Resolution, frame rate and bitrate presets")
+        case .video:
+            Text("\(settings.resolution.rawValue) · \(settings.frameRate.rawValue) FPS · \(Int(settings.bitrateMbps.rounded())) Mbps")
+        case .controller: Text("Controller Studio, rumble and on-screen controls")
+        case .input: Text("Touch mode, mouse and PC keyboard")
+        case .audio: Text(settings.audioLayout.label)
+        case .app: Text("Language, help and about · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+        case .display: Text(settings.scaleMode.label)
+        case .streaming: Text("Performance overlay and connection recovery")
+        case .advanced: Text("PC tools and settings layers")
+        case .debug: Text("Diagnostics and problem reports")
+        }
+    }
+
+    @ViewBuilder
+    private func pageContent(_ page: Page) -> some View {
+        switch page {
+        case .advanced: advancedSection
+        case .debug: debugSection
+        case .presets: presetsSection
+        case .profiles: ProfilesView()
+        case .recommended: recommendedSection
+        case .controller: controllerSection
+        case .input: inputSection
+        case .audio: audioSection
+        case .app: appSection
+        case .video:
+            VStack(spacing: 18) {
+                videoQualitySection
+                videoAdvancedSection
+            }
+        case .display: displaySection
+        case .streaming: streamingSection
         }
     }
 
@@ -101,60 +319,60 @@ struct SettingsView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(NightjarTheme.labelSecondary)
             TextField("Search settings…", text: $searchQuery)
+                .focused($searchFocused)
                 .foregroundStyle(NightjarTheme.label)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            if !searchQuery.isEmpty {
-                Button {
-                    searchQuery = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(NightjarTheme.labelSecondary)
-                }
+            Button {
+                searchQuery = ""
+                searchRequested = false
+                searchFocused = false
+            } label: {
+                Image(systemName: "xmark")
+                    .foregroundStyle(NightjarTheme.labelSecondary)
+                    .frame(width: 32, height: 44)
             }
+            .accessibilityLabel(Text("Close search"))
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
         .glassSurface(cornerRadius: 22)
+        .onAppear { searchFocused = searchRequested }
     }
 
     // MARK: - 1. Recommended
 
+    private var presetsSection: some View {
+        SettingsCard {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+                ForEach(presets) { preset in
+                    let active = !settings.automaticBitrate && settings.resolution == preset.resolution
+                        && settings.frameRate == preset.fps
+                        && Int(settings.bitrateMbps.rounded()) == Int(preset.bitrate)
+                    Button {
+                        settings.resolution = preset.resolution
+                        settings.frameRate = preset.fps
+                        settings.bitrateMbps = preset.bitrate
+                        settings.automaticBitrate = false
+                    } label: {
+                        Text(preset.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(active ? NightjarTheme.moonInk : NightjarTheme.label)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Capsule().fill(active ? NightjarTheme.rubySoft : .clear))
+                            .overlay(Capsule().strokeBorder(active ? NightjarTheme.rubyHairline : NightjarTheme.hairline))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+        }
+    }
+
     private var recommendedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Recommended")
             SettingsCard {
                 VStack(alignment: .leading, spacing: 14) {
-                    // Preset Chips (`PresetChips`)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Presets")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(NightjarTheme.labelSecondary)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(presets) { preset in
-                                    let active = settings.resolution == preset.resolution
-                                        && settings.frameRate == preset.fps
-                                        && Int(settings.bitrateMbps.rounded()) == Int(preset.bitrate)
-                                    Button {
-                                        settings.resolution = preset.resolution
-                                        settings.frameRate = preset.fps
-                                        settings.bitrateMbps = preset.bitrate
-                                    } label: {
-                                        Text(preset.title)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(active ? NightjarTheme.moonInk : NightjarTheme.label)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 7)
-                                            .background(Capsule().fill(active ? NightjarTheme.rubySoft : NightjarTheme.surfaceHighest))
-                                            .overlay(Capsule().strokeBorder(active ? NightjarTheme.rubyHairline : NightjarTheme.hairline, lineWidth: 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-
                     // Visual Preview Cards (`SettingsPreviewCard`)
                     HStack(spacing: 10) {
                         previewCard(
@@ -168,74 +386,99 @@ struct SettingsView: View {
                             }
                         }
 
-                        previewCard(
-                            title: "Tone",
-                            value: settings.hdrEnabled && settings.codec != .h264 ? LocalizedStringKey("10-bit HDR") : LocalizedStringKey("Standard SDR"),
-                            icon: settings.hdrEnabled && settings.codec != .h264 ? "sun.max.fill" : "circle.lefthalf.filled"
-                        ) {
-                            if settings.codec != .h264 {
-                                settings.hdrEnabled.toggle()
+                        if settings.codec != .h264 {
+                            previewCard(
+                                title: "Tone",
+                                value: settings.hdrEnabled && settings.codec != .h264 ? LocalizedStringKey("10-bit HDR") : LocalizedStringKey("Standard SDR"),
+                                icon: settings.hdrEnabled && settings.codec != .h264 ? "sun.max.fill" : "circle.lefthalf.filled"
+                            ) {
+                                if settings.codec != .h264 {
+                                    settings.hdrEnabled.toggle()
+                                }
                             }
                         }
                     }
 
                     Divider().overlay(NightjarTheme.hairline)
 
-                    pickerRow("Resolution") {
-                        Picker("Resolution", selection: $settings.resolution) {
-                            ForEach(StreamResolution.allCases) { res in
-                                Text(res.label).tag(res)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(NightjarTheme.moonInk)
-                    }
-
+                    videoQualityRows
                     Divider().overlay(NightjarTheme.hairline)
-
-                    pickerRow("Frame Rate") {
-                        Picker("Frame Rate", selection: $settings.frameRate) {
-                            ForEach(StreamFrameRate.allCases) { fps in
-                                Text(fps.title).tag(fps)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(NightjarTheme.moonInk)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Bitrate")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Spacer()
-                            Text("\(Int(settings.bitrateMbps.rounded())) Mbps")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.moonInk)
-                        }
-                        Slider(value: $settings.bitrateMbps, in: 5...150, step: 5)
-                            .tint(NightjarTheme.moon)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    Toggle(isOn: $settings.hdrEnabled) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("HDR")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Text(settings.codec == .h264
-                                 ? LocalizedStringKey("Requires Automatic or HEVC codec.")
-                                 : LocalizedStringKey("Stream 10-bit HDR when supported by the game and display."))
-                                .font(.caption)
-                                .foregroundStyle(NightjarTheme.labelSecondary)
-                        }
-                    }
-                    .tint(NightjarTheme.moon)
-                    .disabled(settings.codec == .h264)
+                    Toggle("Console Home", isOn: $settings.consoleHomeEnabled)
+                        .tint(NightjarTheme.moon)
+                    Text(LocalizedStringKey(SettingsCatalogGen.consoleHomeEnabled.help))
+                        .font(.caption)
+                        .foregroundStyle(NightjarTheme.labelSecondary)
                 }
+            }
+        }
+    }
+
+    private var videoQualitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsCard { videoQualityRows }
+        }
+    }
+
+    private var videoQualityRows: some View {
+        VStack(spacing: 14) {
+            pickerRow("Resolution") {
+                Picker("Resolution", selection: $settings.resolution) {
+                    ForEach(StreamResolution.allCases) { res in
+                        Text(res.label).tag(res)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(NightjarTheme.moonInk)
+            }
+
+            Divider().overlay(NightjarTheme.hairline)
+
+            pickerRow("Frame Rate") {
+                Picker("Frame Rate", selection: $settings.frameRate) {
+                    ForEach(StreamFrameRate.allCases) { fps in
+                        Text(fps.title).tag(fps)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(NightjarTheme.moonInk)
+            }
+
+            Divider().overlay(NightjarTheme.hairline)
+
+            Toggle("Automatic bitrate", isOn: $settings.automaticBitrate).tint(NightjarTheme.moon)
+            Text(LocalizedStringKey(SettingsCatalogGen.automaticBitrate.help))
+                .font(.caption).foregroundStyle(NightjarTheme.labelSecondary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Bitrate")
+                        .font(.body)
+                        .foregroundStyle(NightjarTheme.label)
+                    Spacer()
+                    Text("\(Int(settings.bitrateMbps.rounded())) Mbps")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(NightjarTheme.moonInk)
+                }
+                Slider(value: $settings.bitrateMbps, in: SettingsCatalogGen.bitrateMbps.range, step: SettingsCatalogGen.bitrateMbps.step)
+                    .disabled(settings.automaticBitrate)
+                    .tint(NightjarTheme.moon)
+            }
+
+            Divider().overlay(NightjarTheme.hairline)
+
+            if settings.codec != .h264 {
+                Toggle(isOn: $settings.hdrEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("HDR")
+                            .font(.body)
+                            .foregroundStyle(NightjarTheme.label)
+                        Text(settings.codec == .h264
+                             ? LocalizedStringKey("Requires Automatic or HEVC codec.")
+                             : LocalizedStringKey("Stream 10-bit HDR when supported by the game and display."))
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+                }
+                .tint(NightjarTheme.moon)
             }
         }
     }
@@ -279,50 +522,12 @@ struct SettingsView: View {
 
     // MARK: - 2. Controls
 
-    private var controlsSection: some View {
+    private var controllerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Controls")
             SettingsCard {
                 VStack(spacing: 14) {
-                    pickerRow("Touch mode") {
-                        Picker("Touch mode", selection: $settings.touchMode) {
-                            ForEach(TouchMode.allCases) { mode in
-                                Text(mode.label).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(NightjarTheme.moonInk)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
                     Toggle(isOn: $settings.enableHaptics) {
                         Text("Controller rumble haptics")
-                            .font(.body)
-                            .foregroundStyle(NightjarTheme.label)
-                    }
-                    .tint(NightjarTheme.moon)
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Trackpad sensitivity")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Spacer()
-                            Text(String(format: "%.1fx", settings.trackpadSensitivity))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.moonInk)
-                        }
-                        Slider(value: $settings.trackpadSensitivity, in: 0.5...3.0, step: 0.1)
-                            .tint(NightjarTheme.moon)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    Toggle(isOn: $settings.invertScroll) {
-                        Text("Invert scroll direction")
                             .font(.body)
                             .foregroundStyle(NightjarTheme.label)
                     }
@@ -348,7 +553,7 @@ struct SettingsView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(NightjarTheme.moonInk)
                             }
-                            Slider(value: $settings.onScreenControllerOpacity, in: 0.25...1.0, step: 0.05)
+                            Slider(value: $settings.onScreenControllerOpacity, in: SettingsCatalogGen.onScreenControllerOpacity.range, step: SettingsCatalogGen.onScreenControllerOpacity.step)
                                 .tint(NightjarTheme.moon)
                         }
                     }
@@ -385,63 +590,6 @@ struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("PC keyboard size")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Spacer()
-                            Text("\(Int(settings.pcKeyboardSizePercent.rounded()))%")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.moonInk)
-                        }
-                        Slider(value: $settings.pcKeyboardSizePercent, in: 30...70, step: 5)
-                            .tint(NightjarTheme.moon)
-                        Text("Sets how tall the on-screen PC keyboard keys are. Smaller shows more of the stream; larger is easier to hit.")
-                            .font(.caption)
-                            .foregroundStyle(NightjarTheme.labelSecondary)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("PC keyboard opacity")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Spacer()
-                            Text("\(Int(settings.pcKeyboardOpacityPercent.rounded()))%")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.moonInk)
-                        }
-                        Slider(value: $settings.pcKeyboardOpacityPercent, in: 30...100, step: 5)
-                            .tint(NightjarTheme.moon)
-                        Text("Makes the on-screen PC keyboard see-through. Lower it to watch the game behind the keys.")
-                            .font(.caption)
-                            .foregroundStyle(NightjarTheme.labelSecondary)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Mouse speed")
-                                .font(.body)
-                                .foregroundStyle(NightjarTheme.label)
-                            Spacer()
-                            Text("\(Int(settings.mouseSpeedPercent.rounded()))%")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.moonInk)
-                        }
-                        Slider(value: $settings.mouseSpeedPercent, in: 25...400, step: 5)
-                            .tint(NightjarTheme.moon)
-                        Text("Scales a connected mouse's pointer movement. Lower it for precise aiming, raise it on a high-DPI display.")
-                            .font(.caption)
-                            .foregroundStyle(NightjarTheme.labelSecondary)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
                             Text("Trigger dead zone")
                                 .font(.body)
                                 .foregroundStyle(NightjarTheme.label)
@@ -450,7 +598,7 @@ struct SettingsView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(NightjarTheme.moonInk)
                         }
-                        Slider(value: $settings.triggerDeadzonePercent, in: 0...30, step: 1)
+                        Slider(value: $settings.triggerDeadzonePercent, in: SettingsCatalogGen.triggerDeadzonePercent.range, step: SettingsCatalogGen.triggerDeadzonePercent.step)
                             .tint(NightjarTheme.moon)
                         Text("Ignores light trigger drift. Raise it if a worn trigger presses by itself.")
                             .font(.caption)
@@ -498,7 +646,7 @@ struct SettingsView: View {
                                 Text("Controller Studio")
                                     .font(.body)
                                     .foregroundStyle(NightjarTheme.label)
-                                Text("Test buttons & adjust \(Int(settings.stickDeadzonePercent.rounded()))% stick dead zone")
+                                Text(verbatim: String(format: NSLocalizedString("Test buttons & adjust %@%% stick dead zone", comment: ""), String(Int(settings.stickDeadzonePercent.rounded()))))
                                     .font(.caption)
                                     .foregroundStyle(NightjarTheme.labelSecondary)
                             }
@@ -514,11 +662,114 @@ struct SettingsView: View {
         }
     }
 
+    private var inputSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsCard {
+                VStack(spacing: 14) {
+                    Button { showingShortcuts = true } label: {
+                        Label("Keyboard shortcuts", systemImage: "command").frame(maxWidth: .infinity, alignment: .leading)
+                    }.foregroundStyle(NightjarTheme.moonInk)
+                    Divider().overlay(NightjarTheme.hairline)
+                    pickerRow("Touch mode") {
+                        Picker("Touch mode", selection: $settings.touchMode) {
+                            ForEach(TouchMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(NightjarTheme.moonInk)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Trackpad sensitivity")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text(String(format: "%.1fx", settings.trackpadSensitivity))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.trackpadSensitivity, in: SettingsCatalogGen.trackpadSensitivity.range, step: SettingsCatalogGen.trackpadSensitivity.step)
+                            .tint(NightjarTheme.moon)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle(isOn: $settings.invertScroll) {
+                        Text("Invert scroll direction")
+                            .font(.body)
+                            .foregroundStyle(NightjarTheme.label)
+                    }
+                    .tint(NightjarTheme.moon)
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("PC keyboard size")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.pcKeyboardSizePercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.pcKeyboardSizePercent, in: SettingsCatalogGen.pcKeyboardSizePercent.range, step: SettingsCatalogGen.pcKeyboardSizePercent.step)
+                            .tint(NightjarTheme.moon)
+                        Text("Sets how tall the on-screen PC keyboard keys are. Smaller shows more of the stream; larger is easier to hit.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("PC keyboard opacity")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.pcKeyboardOpacityPercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.pcKeyboardOpacityPercent, in: SettingsCatalogGen.pcKeyboardOpacityPercent.range, step: SettingsCatalogGen.pcKeyboardOpacityPercent.step)
+                            .tint(NightjarTheme.moon)
+                        Text("Makes the on-screen PC keyboard see-through. Lower it to watch the game behind the keys.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Mouse speed")
+                                .font(.body)
+                                .foregroundStyle(NightjarTheme.label)
+                            Spacer()
+                            Text("\(Int(settings.mouseSpeedPercent.rounded()))%")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(NightjarTheme.moonInk)
+                        }
+                        Slider(value: $settings.mouseSpeedPercent, in: SettingsCatalogGen.mouseSpeedPercent.range, step: SettingsCatalogGen.mouseSpeedPercent.step)
+                            .tint(NightjarTheme.moon)
+                        Text("Scales a connected mouse's pointer movement. Lower it for precise aiming, raise it on a high-DPI display.")
+                            .font(.caption)
+                            .foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - 3. Audio
 
     private var audioSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Audio")
             SettingsCard {
                 VStack(spacing: 14) {
                     pickerRow("Audio channels") {
@@ -552,7 +803,7 @@ struct SettingsView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(NightjarTheme.moonInk)
                         }
-                        Slider(value: $settings.micGainPercent, in: 25...400, step: 5)
+                        Slider(value: $settings.micGainPercent, in: SettingsCatalogGen.micGainPercent.range, step: SettingsCatalogGen.micGainPercent.step)
                             .tint(NightjarTheme.moon)
                         Text("Scales your voice before it is sent to the PC. Raise it if you sound quiet; very high values can clip.")
                             .font(.caption)
@@ -595,7 +846,6 @@ struct SettingsView: View {
 
     private var appSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("App & Appearance")
             SettingsCard {
                 VStack(spacing: 14) {
                     pickerRow("Theme") {
@@ -606,37 +856,6 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.menu)
                         .tint(NightjarTheme.moonInk)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    pickerRow("Start screen") {
-                        Picker("Start screen", selection: $settings.startScreen) {
-                            ForEach(StartScreenMode.allCases) { mode in
-                                Text(mode.label).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(NightjarTheme.moonInk)
-                    }
-
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Local Network")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(NightjarTheme.label)
-                            Text(store.localNetworkDenied ? LocalizedStringKey("Denied — required to reach your PC") : LocalizedStringKey("Allowed or pending prompt"))
-                                .font(.caption)
-                                .foregroundStyle(store.localNetworkDenied ? NightjarTheme.dangerText : NightjarTheme.labelSecondary)
-                        }
-                        Spacer()
-                        Button("Settings") {
-                            openAppSettings()
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(NightjarTheme.moonInk)
                     }
 
                     Divider().overlay(NightjarTheme.hairline)
@@ -660,30 +879,15 @@ struct SettingsView: View {
 
                     Divider().overlay(NightjarTheme.hairline)
 
-                    infoRow("Client", value: LocalizedStringKey("iOS / iPadOS (Native SwiftUI)"))
-                    Divider().overlay(NightjarTheme.hairline)
-                    infoRow("Engine", verbatimValue: "NightjarCore \(engineVersion)")
-                    Divider().overlay(NightjarTheme.hairline)
-
-                    Button {
-                        showingPinSettings = true
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("App PIN Lock")
-                                    .font(.body)
-                                    .foregroundStyle(NightjarTheme.label)
-                                Text(pinStore.isPinEnabled ? LocalizedStringKey("Enabled") : LocalizedStringKey("Off"))
-                                    .font(.caption)
-                                    .foregroundStyle(pinStore.isPinEnabled ? NightjarTheme.ok : NightjarTheme.labelSecondary)
+                    pickerRow("Start screen") {
+                        Picker("Start screen", selection: $settings.startScreen) {
+                            ForEach(StartScreenMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(NightjarTheme.labelSecondary)
                         }
+                        .pickerStyle(.menu)
+                        .tint(NightjarTheme.moonInk)
                     }
-                    .buttonStyle(.plain)
 
                     Divider().overlay(NightjarTheme.hairline)
 
@@ -714,13 +918,73 @@ struct SettingsView: View {
                     Divider().overlay(NightjarTheme.hairline)
 
                     Button {
-                        settings.resetDefaults()
+                        withAnimation(.easeInOut(duration: 0.18)) { appMoreExpanded.toggle() }
                     } label: {
-                        Text("Reset to defaults")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(NightjarTheme.dangerText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            Text("More settings")
+                            Spacer()
+                            Image(systemName: appMoreExpanded ? "chevron.up" : "chevron.down")
+                        }.foregroundStyle(NightjarTheme.label).frame(minHeight: 44)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(appMoreExpanded ? Text("Expanded") : Text("Collapsed"))
+                    if appMoreExpanded || isSearching {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Local Network")
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(NightjarTheme.label)
+                                Text(store.localNetworkDenied ? LocalizedStringKey("Denied — required to reach your PC") : LocalizedStringKey("Allowed or pending prompt"))
+                                    .font(.caption)
+                                    .foregroundStyle(store.localNetworkDenied ? NightjarTheme.dangerText : NightjarTheme.labelSecondary)
+                            }
+                            Spacer()
+                            Button("Settings") {
+                                openAppSettings()
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(NightjarTheme.moonInk)
+                        }
+
+                        Divider().overlay(NightjarTheme.hairline)
+
+                        infoRow("Client", value: LocalizedStringKey("iOS / iPadOS"))
+                        Divider().overlay(NightjarTheme.hairline)
+                        infoRow("Engine", verbatimValue: "NightjarCore \(engineVersion)")
+                        Divider().overlay(NightjarTheme.hairline)
+
+                        Button {
+                            showingPinSettings = true
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("App PIN Lock")
+                                        .font(.body)
+                                        .foregroundStyle(NightjarTheme.label)
+                                    Text(pinStore.isPinEnabled ? LocalizedStringKey("Enabled") : LocalizedStringKey("Off"))
+                                        .font(.caption)
+                                        .foregroundStyle(pinStore.isPinEnabled ? NightjarTheme.ok : NightjarTheme.labelSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(NightjarTheme.labelSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(NightjarTheme.hairline)
+
+                        Button {
+                            confirmingReset = true
+                        } label: {
+                            Text("Reset to defaults")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(NightjarTheme.dangerText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
                 }
             }
         }
@@ -730,38 +994,25 @@ struct SettingsView: View {
 
     private var moreSettingsToggle: some View {
         Button {
-            settings.settingsMoreExpanded.toggle()
+            withAnimation(.easeInOut(duration: 0.18)) { settings.settingsMoreExpanded.toggle() }
         } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("More settings")
-                        .font(.headline)
-                        .foregroundStyle(NightjarTheme.label)
-                    Text("Video codec, Display & image, Streaming")
-                        .font(.caption)
-                        .foregroundStyle(NightjarTheme.labelSecondary)
-                }
-                Spacer()
                 Image(systemName: settings.settingsMoreExpanded ? "chevron.up" : "chevron.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(NightjarTheme.moonInk)
+                    .font(.system(size: 20)).frame(width: 22)
+                Text("More settings").font(.system(size: 16, weight: .semibold))
+                Spacer()
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup, style: .continuous)
-                    .fill(NightjarTheme.surfaceHigh)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup, style: .continuous)
-                    .strokeBorder(NightjarTheme.hairline, lineWidth: 1)
-            )
+            .foregroundStyle(NightjarTheme.label)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(settings.settingsMoreExpanded ? Text("Expanded") : Text("Collapsed"))
     }
 
     private var videoAdvancedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Video")
             SettingsCard {
                 VStack(spacing: 14) {
                     pickerRow("Video Codec") {
@@ -774,6 +1025,15 @@ struct SettingsView: View {
                         .tint(NightjarTheme.moonInk)
                     }
 
+                    Divider().overlay(NightjarTheme.hairline)
+
+                    Toggle("SDR 10-bit", isOn: $settings.sdrTenBit).tint(NightjarTheme.moon)
+                    Text(LocalizedStringKey(SettingsCatalogGen.sdrTenBit.help))
+                        .font(.caption).foregroundStyle(NightjarTheme.labelSecondary)
+                    Divider().overlay(NightjarTheme.hairline)
+                    Toggle("Full color range", isOn: $settings.fullColorRange).tint(NightjarTheme.moon)
+                    Text(LocalizedStringKey(SettingsCatalogGen.fullColorRange.help))
+                        .font(.caption).foregroundStyle(NightjarTheme.labelSecondary)
                     Divider().overlay(NightjarTheme.hairline)
 
                     Toggle(isOn: $settings.yuv444) {
@@ -794,7 +1054,6 @@ struct SettingsView: View {
 
     private var displaySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Display & image")
             SettingsCard {
                 VStack(spacing: 14) {
                     pickerRow("Scaling mode") {
@@ -846,7 +1105,6 @@ struct SettingsView: View {
 
     private var streamingSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Streaming")
             SettingsCard {
                 VStack(spacing: 14) {
                     Toggle(isOn: $settings.showPerformanceOverlay) {
@@ -887,6 +1145,15 @@ struct SettingsView: View {
 
                     Divider().overlay(NightjarTheme.hairline)
 
+                    pickerRow("Wait through network dropouts") {
+                        Picker("Wait through network dropouts", selection: $settings.networkGrace) {
+                            ForEach(NetworkGrace.allCases) { Text($0.label).tag($0) }
+                        }.tint(NightjarTheme.moonInk)
+                    }
+                    Text(LocalizedStringKey(SettingsCatalogGen.networkGrace.help))
+                        .font(.caption).foregroundStyle(NightjarTheme.labelSecondary)
+                    Divider().overlay(NightjarTheme.hairline)
+
                     Toggle(isOn: $settings.autoRecoverStream) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Recover interrupted streams")
@@ -898,6 +1165,64 @@ struct SettingsView: View {
                         }
                     }
                     .tint(NightjarTheme.moon)
+                }
+            }
+        }
+    }
+
+    private var advancedSection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            sectionHeader("Per-PC settings")
+            SettingsCard {
+                VStack(spacing: 14) {
+                    ForEach(store.hosts) { host in
+                        Button {
+                            overrideScope = .host(uuid: host.id, name: store.displayName(for: host))
+                        } label: {
+                            HStack {
+                                Text(store.displayName(for: host)).foregroundStyle(NightjarTheme.label)
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(NightjarTheme.labelSecondary)
+                            }.frame(minHeight: 44)
+                        }.buttonStyle(.plain)
+                    }
+                    if store.hosts.isEmpty {
+                        Text("No PCs yet").foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+                }
+            }
+            sectionHeader("PC tools")
+            SettingsCard {
+                VStack(spacing: 14) {
+                    ForEach(store.hosts.filter(\.paired)) { host in
+                        Button { toolsHost = host } label: {
+                            HStack {
+                                Text(store.displayName(for: host)).foregroundStyle(NightjarTheme.label)
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(NightjarTheme.labelSecondary)
+                            }.frame(minHeight: 44)
+                        }.buttonStyle(.plain)
+                    }
+                    if !store.hosts.contains(where: \.paired) {
+                        Text("No PCs yet").foregroundStyle(NightjarTheme.labelSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var debugSection: some View {
+        SettingsCard {
+            VStack(spacing: 14) {
+                infoRow("Engine", verbatimValue: "NightjarCore \(engineVersion)")
+                Divider().overlay(NightjarTheme.hairline)
+                infoRow("AV1", value: StreamCodec.isAv1HardwareSupported ? "Supported" : "Not supported")
+                Divider().overlay(NightjarTheme.hairline)
+                infoRow("Local Network", value: store.localNetworkDenied ? "Denied — required to reach your PC" : "Allowed or pending prompt")
+                Divider().overlay(NightjarTheme.hairline)
+                ShareLink(item: diagnosticReport()) {
+                    Label("Export problem report", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -993,7 +1318,7 @@ private struct SettingsCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup, style: .continuous)
-                    .fill(NightjarTheme.surfaceHigh)
+                    .fill(NightjarTheme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: NightjarTheme.radiusGroup, style: .continuous)
@@ -1005,17 +1330,19 @@ private struct SettingsCard<Content: View>: View {
 enum OverrideScope: Identifiable {
     case host(uuid: String, name: String)
     case game(hostUuid: String, appId: Int32, name: String)
+    case profile(id: String, name: String)
 
     var id: String {
         switch self {
         case .host(let u, _): return "h:\(u)"
+        case .profile(let id, _): return "p:\(id)"
         case .game(let u, let id, _): return "g:\(u)/\(id)"
         }
     }
 
     var title: String {
         switch self {
-        case .host(_, let name), .game(_, _, let name): return name
+        case .host(_, let name), .game(_, _, let name), .profile(_, let name): return name
         }
     }
 }
@@ -1062,7 +1389,7 @@ struct StreamOverrideSheet: View {
                                 overrideRow("Bitrate") {
                                     Picker("Bitrate", selection: $draft.bitrateMbps) {
                                         Text("Inherit").tag(Double?.none)
-                                        ForEach([10.0, 20.0, 35.0, 50.0, 80.0, 120.0, 150.0], id: \.self) { mbps in
+                                        ForEach(Array(Set([5.0, 10.0, 20.0, 35.0, 50.0, 80.0, 120.0, 150.0] + [draft.bitrateMbps].compactMap { $0 })).sorted(), id: \.self) { mbps in
                                             Text("\(Int(mbps)) Mbps").tag(Double?.some(mbps))
                                         }
                                     }
@@ -1188,6 +1515,38 @@ struct StreamOverrideSheet: View {
                             }
                         }
 
+                        overrideSectionHeader("Audio & Input")
+                        SettingsCard {
+                            VStack(spacing: 14) {
+                                optionalToggle("Automatic bitrate", keyPath: \.automaticBitrate)
+                                optionalToggle("SDR 10-bit", keyPath: \.sdrTenBit)
+                                optionalToggle("Full color range", keyPath: \.fullColorRange)
+                                optionalChoice("Wait through network dropouts", keyPath: \.networkGrace, choices: NetworkGrace.allCases, label: { $0.label })
+                                optionalToggle("Play audio on PC too", keyPath: \.playAudioOnPC)
+                                optionalToggle("Mute audio by default", keyPath: \.muteAudioByDefault)
+                                optionalNumber("Trackpad sensitivity", keyPath: \.trackpadSensitivity, choices: [0.5, 1, 1.4, 2, 3], unit: "x")
+                                optionalToggle("Invert scroll direction", keyPath: \.invertScroll)
+                                optionalToggle("Controller rumble haptics", keyPath: \.enableHaptics)
+                                optionalNumber("Stick dead zone", keyPath: \.stickDeadzonePercent, choices: [0, 2, 5, 7, 10, 15, 30], unit: "%")
+                                optionalNumber("Trigger dead zone", keyPath: \.triggerDeadzonePercent, choices: [0, 2, 5, 10, 20, 30], unit: "%")
+                                optionalNumber("Mouse speed", keyPath: \.mouseSpeedPercent, choices: [25, 50, 100, 150, 200, 400], unit: "%")
+                                optionalChoice("Overlay position", keyPath: \.overlayPosition, choices: OverlayPosition.allCases, label: { $0.label })
+                                optionalChoice("Control Center size", keyPath: \.controlCenterScale, choices: ControlCenterScale.allCases, label: { $0.label })
+                                optionalNumber("PC keyboard size", keyPath: \.pcKeyboardSizePercent, choices: [30, 40, 50, 60, 70], unit: "%")
+                                optionalNumber("PC keyboard opacity", keyPath: \.pcKeyboardOpacityPercent, choices: [30, 50, 70, 90, 100], unit: "%")
+                                optionalNumber("Microphone gain", keyPath: \.micGainPercent, choices: [25, 50, 100, 150, 200, 400], unit: "%")
+                                optionalToggle("Echo cancellation and noise suppression", keyPath: \.micVoiceProcessing)
+                                optionalToggle("Flip face buttons", keyPath: \.flipFaceButtons)
+                                optionalChoice("Stream exit shortcut", keyPath: \.gamepadQuitCombo, choices: GamepadQuitCombo.allCases, label: { $0.label })
+                                optionalToggle("Vibrate on press", keyPath: \.vibrateOnScreenControls)
+                                optionalToggle("Auto-hide on-screen controls", keyPath: \.autoHideOnScreenControls)
+                                optionalNumber("Controller opacity", keyPath: \.onScreenControllerOpacity, choices: [0.25, 0.5, 0.75, 1], unit: "%", factor: 100)
+                                optionalToggle("Performance overlay", keyPath: \.showPerformanceOverlay)
+                                optionalToggle("Recover interrupted streams", keyPath: \.autoRecoverStream)
+                                optionalToggle("External display", keyPath: \.useExternalDisplay)
+                            }
+                        }
+
                         if !draft.isEmpty {
                             Button {
                                 draft = StreamOverride()
@@ -1223,6 +1582,8 @@ struct StreamOverrideSheet: View {
             }
             .onAppear {
                 switch scope {
+                case .profile(let id, _):
+                    draft = settings.profiles.first { $0.id == id }?.values ?? StreamOverride()
                 case .host(let uuid, _):
                     draft = settings.hostOverride(for: uuid)
                 case .game(let hostUuid, let appId, _):
@@ -1230,7 +1591,7 @@ struct StreamOverrideSheet: View {
                 }
             }
         }
-        .preferredColorScheme(settings.themeMode.colorScheme)
+
     }
 
     private func overrideSectionHeader(_ title: LocalizedStringKey) -> some View {
@@ -1250,8 +1611,39 @@ struct StreamOverrideSheet: View {
         }
     }
 
+    private func optionalToggle(_ title: LocalizedStringKey, keyPath: WritableKeyPath<StreamOverride, Bool?>) -> some View {
+        overrideRow(title) {
+            Picker(title, selection: Binding(get: { draft[keyPath: keyPath] }, set: { draft[keyPath: keyPath] = $0 })) {
+                Text("Inherit").tag(Bool?.none)
+                Text("On").tag(Bool?.some(true))
+                Text("Off").tag(Bool?.some(false))
+            }.tint(NightjarTheme.moonInk)
+        }
+    }
+
+    private func optionalNumber(_ title: LocalizedStringKey, keyPath: WritableKeyPath<StreamOverride, Double?>, choices: [Double], unit: String = "", factor: Double = 1) -> some View {
+        let options = Array(Set(choices + [draft[keyPath: keyPath]].compactMap { $0 })).sorted()
+        return overrideRow(title) {
+            Picker(title, selection: Binding(get: { draft[keyPath: keyPath] }, set: { draft[keyPath: keyPath] = $0 })) {
+                Text("Inherit").tag(Double?.none)
+                ForEach(options, id: \.self) { value in Text((value * factor).formatted() + unit).tag(Double?.some(value)) }
+            }.tint(NightjarTheme.moonInk)
+        }
+    }
+
+    private func optionalChoice<T: Hashable>(_ title: LocalizedStringKey, keyPath: WritableKeyPath<StreamOverride, T?>, choices: [T], label: @escaping (T) -> LocalizedStringKey) -> some View {
+        overrideRow(title) {
+            Picker(title, selection: Binding(get: { draft[keyPath: keyPath] }, set: { draft[keyPath: keyPath] = $0 })) {
+                Text("Inherit").tag(T?.none)
+                ForEach(choices, id: \.self) { value in Text(label(value)).tag(T?.some(value)) }
+            }.tint(NightjarTheme.moonInk)
+        }
+    }
+
     private func save() {
         switch scope {
+        case .profile(let id, _):
+            settings.setProfileValues(draft, id: id)
         case .host(let uuid, _):
             settings.setHostOverride(draft, for: uuid)
         case .game(let hostUuid, let appId, _):

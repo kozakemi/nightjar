@@ -13,6 +13,8 @@ use nightjar_core::hosts::pairing::{PairSecret, execute_pair_checked};
 use nightjar_core::http::HostClient;
 
 pub mod stream;
+mod ui;
+mod host_ui;
 
 /// NUL-terminated crate version, valid for the life of the process.
 const VERSION: &CStr = match CStr::from_bytes_with_nul(concat!(env!("CARGO_PKG_VERSION"), "\0").as_bytes()) {
@@ -145,16 +147,35 @@ pub extern "C" fn nightjar_ios_hosts_add_address(
 /// main thread). Returns null on success, otherwise a message to show, which the caller frees
 /// with `nightjar_ios_string_free`.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_pair(
-    hosts: *const NightjarHosts,
-    uuid: *const c_char,
-    pin: *const c_char,
-) -> *mut c_char {
+pub extern "C" fn nightjar_ios_hosts_pair(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char) -> *mut c_char {
+    let Some(pin) = text(pin) else { return c"Invalid arguments.".to_owned().into_raw(); };
+    pair_secret(hosts, uuid, PairSecret::Pin(pin.to_owned()))
+}
+
+/// One-time PIN/passphrase pairing uses the same checked certificate flow.
+#[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_hosts_pair_otp(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char, passphrase: *const c_char) -> *mut c_char {
+    let (Some(pin), Some(passphrase)) = (text(pin), text(passphrase)) else { return c"Invalid arguments.".to_owned().into_raw(); };
+    pair_secret(hosts, uuid, PairSecret::OneTime { pin: pin.to_owned(), passphrase: passphrase.to_owned() })
+}
+
+/// Read-only capability probe before pairing; no secret is sent by this call.
+#[unsafe(no_mangle)]
+pub extern "C" fn nightjar_ios_hosts_pairing_otp_offered(hosts: *const NightjarHosts, uuid: *const c_char) -> bool {
+    // SAFETY: a non-null handle remains live until the worker returns.
+    let (Some(hosts), Some(uuid)) = (unsafe { hosts.as_ref() }, text(uuid)) else { return false; };
+    let Some(known) = hosts.manager.get_snapshot(uuid) else { return false; };
+    let shared = &known.entry.shared;
+    let Ok((client, _)) = hosts.manager.pool().take(&shared.address, shared.http_port, shared.https_port, None) else { return false; };
+    client.server_info(false).is_ok_and(|info| info.capabilities.has(nightjar_core::http::Feature::OtpPairing))
+}
+
+fn pair_secret(hosts: *const NightjarHosts, uuid: *const c_char, secret: PairSecret) -> *mut c_char {
     fn message(text: impl Into<Vec<u8>>) -> *mut c_char {
         CString::new(text).map_or(std::ptr::null_mut(), CString::into_raw)
     }
     // SAFETY: a non-null handle is a live `NightjarHosts`.
-    let (Some(hosts), Some(uuid), Some(pin)) = (unsafe { hosts.as_ref() }, text(uuid), text(pin)) else {
+    let (Some(hosts), Some(uuid)) = (unsafe { hosts.as_ref() }, text(uuid)) else {
         return message("Invalid arguments.");
     };
     let manager = &hosts.manager;
@@ -166,7 +187,13 @@ pub extern "C" fn nightjar_ios_hosts_pair(
         Ok((client, _)) => client,
         Err(error) => return message(error.to_string()),
     };
-    let der = match execute_pair_checked(&client, &PairSecret::Pin(pin.to_owned()), false, false, &[]) {
+    if matches!(secret, PairSecret::OneTime { .. }) {
+        match client.server_info(false) {
+            Ok(info) if info.capabilities.has(nightjar_core::http::Feature::OtpPairing) => {},
+            _ => return message("This PC does not offer one-time PIN pairing."),
+        }
+    }
+    let der = match execute_pair_checked(&client, &secret, false, false, &[]) {
         Ok(der) => der,
         Err(failure) => return message(format!("{failure:?}")),
     };
@@ -477,6 +504,7 @@ struct AppEntryJson {
     art_version: String,
     running: bool,
     collections: Vec<String>,
+    metadata: Option<serde_json::Value>,
 }
 
 #[derive(serde::Serialize)]
@@ -547,14 +575,14 @@ pub extern "C" fn nightjar_ios_hosts_apps(
         Err(e) => return fail(e.to_string()),
     };
     apps.retain(|a| (a.id > 0 || !a.uuid.is_empty()) && !a.is_control_action());
-    let collections_by_id: std::collections::HashMap<i32, Vec<String>> = client
-        .library()
-        .ok()
+    let metadata_by_id: std::collections::HashMap<i32, serde_json::Value> = info.capabilities
+        .has(nightjar_core::http::Feature::NativeApi)
+        .then(|| client.library().ok()).flatten()
         .map(|lib| {
             lib.library
                 .games
                 .into_iter()
-                .map(|g| (g.app_id as i32, g.collections))
+                .filter_map(|g| serde_json::to_value(&g).ok().map(|v| (g.app_id as i32, v)))
                 .collect()
         })
         .unwrap_or_default();
@@ -563,7 +591,9 @@ pub extern "C" fn nightjar_ios_hosts_apps(
         .into_iter()
         .map(|a| {
             let running = a.matches_running_app(info.current_game, running_uuid.as_deref());
-            let collections = collections_by_id.get(&a.id).cloned().unwrap_or_default();
+            let metadata = metadata_by_id.get(&a.id).cloned();
+            let collections = metadata.as_ref().and_then(|m| m.get("collections"))
+                .and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
             AppEntryJson {
                 id: a.id,
                 name: a.name,
@@ -572,6 +602,7 @@ pub extern "C" fn nightjar_ios_hosts_apps(
                 art_version: a.art_version,
                 running,
                 collections,
+                metadata,
             }
         })
         .collect();

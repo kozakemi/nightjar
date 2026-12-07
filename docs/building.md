@@ -215,11 +215,11 @@ gh workflow run play.yml -R RamazanKara/nightjar -f sync_listing=true
 
 ## Documentation checks
 
-Use Python 3.10+ and Node.js 18+; these scripts use only standard libraries and do not install packages or contact the network.
+Use Python 3.11+ and Node.js 18+; these scripts use only standard libraries and do not install packages or contact the network.
 
 ```sh
-python scripts/generate-settings.py
-git diff --exit-code -- docs/settings.md
+python scripts/generate-settings.py --check
+python scripts/test_generate_settings.py
 python scripts/test_gen_design_tokens.py
 python scripts/test_play_upload.py
 node --test scripts/check-doc-links.test.mjs scripts/build-release.test.mjs scripts/add-device-results.test.mjs scripts/device-docs.test.mjs scripts/device-results-issue.test.mjs
@@ -229,8 +229,21 @@ node scripts/device-docs.mjs --check
 
 `build-release.test.mjs` runs `bash` and `sha256sum`; on Windows, run it under WSL or Git Bash with coreutils. `device-docs.mjs --check` fails when the device table in [devices.md](devices.md) differs from `site/data/device-results.json`.
 
-Use `python3` instead of `python` where that is your Python 3 command. The generator reads the real XML and Java presets; it fails if a preference lacks usage guidance or a preset expression needs review. The CI documentation job regenerates the page and uses `git diff --exit-code -- docs/settings.md` to reject stale committed output.
+Use `python3` instead of `python` where that is your Python 3 command. The generator reads the real XML and Java presets; it fails if a preference lacks usage guidance or a preset expression needs review. The CI documentation job uses `generate-settings.py --check` to reject stale Rust, Java, Swift and documentation output, then runs the generator tests.
 
 The [Documentation workflow](../.github/workflows/docs.yml) also checks documentation-only pushes and pull requests, which intentionally do not rebuild Android. Release-helper tests use a disposable fake Gradle launcher to verify task ordering, universal packaging and failure handling; the PowerShell helper receives a static parity check, not execution on Windows.
 
 The link checker checks README and every Markdown page under `docs/`: relative file/image paths, filename case, Markdown heading fragments, explicit HTML anchors and reference links. External URLs are syntax-checked and counted, not fetched; an offline pass does not certify remote availability.
+
+### iOS settings checks
+
+On macOS, test persisted-value decoding without Xcode's iOS runtime or the streaming engine:
+
+```sh
+swiftc -swift-version 6 ios/Nightjar/SettingsPreference.swift ios/Tests/SettingsPreferenceTests.swift -o /tmp/nightjar-settings-tests
+/tmp/nightjar-settings-tests
+swiftc -swift-version 6 ios/Nightjar/AppAppearance.swift ios/Nightjar/SettingsPreference.swift ios/Tests/AppAppearanceTests.swift -o /tmp/nightjar-appearance-tests
+/tmp/nightjar-appearance-tests
+```
+
+The tests cover saved Off values, unknown and overflowing enum values, numeric bounds and non-finite numbers. `scripts/test_generate_settings.py` checks that every persisted iOS preference and numeric slider uses the catalog, and that stale generated Swift is detected without modifying files.
