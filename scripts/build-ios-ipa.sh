@@ -34,7 +34,8 @@ xcodebuild -project "$root/ios/Nightjar.xcodeproj" -scheme Nightjar \
     -configuration "$configuration" -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath "$derived" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-    build | tail -n 5
+    -quiet \
+    build
 
 app="$derived/Build/Products/$configuration-iphoneos/Nightjar.app"
 [ -d "$app" ] || { echo "error: $app was not produced" >&2; exit 1; }
