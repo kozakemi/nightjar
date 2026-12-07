@@ -526,6 +526,7 @@ struct StreamTouchpadView: UIViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject {
         var touchMode: TouchMode
         var videoSize: CGSize

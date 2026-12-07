@@ -295,7 +295,7 @@ mod tests {
         let value: Value =
             serde_json::from_str(unsafe { std::ffi::CStr::from_ptr(ptr) }.to_str().unwrap())
                 .unwrap();
-        crate::nightjar_ios_string_free(ptr);
+        unsafe { crate::nightjar_ios_string_free(ptr) };
         assert_eq!(value["ok"], false);
     }
     #[test]

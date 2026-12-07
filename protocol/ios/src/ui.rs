@@ -271,7 +271,7 @@ mod tests {
             // SAFETY: the ABI returns an owned NUL-terminated JSON string.
             let result =
                 serde_json::from_str(unsafe { CStr::from_ptr(ptr) }.to_str().unwrap()).unwrap();
-            crate::nightjar_ios_string_free(ptr);
+            unsafe { crate::nightjar_ios_string_free(ptr) };
             result
         }
         let classic =
@@ -315,7 +315,7 @@ mod tests {
         // SAFETY: the ABI returns an owned, NUL-terminated string.
         let tabs: Vec<serde_json::Value> =
             serde_json::from_str(unsafe { CStr::from_ptr(ptr) }.to_str().unwrap()).unwrap();
-        super::super::nightjar_ios_string_free(ptr);
+        unsafe { super::super::nightjar_ios_string_free(ptr) };
         assert_eq!(tabs.len(), DrawerTab::ALL.len());
         for (value, tab) in tabs.iter().zip(DrawerTab::ALL) {
             assert_eq!(value["key"], tab.key());
@@ -341,7 +341,7 @@ mod tests {
             let output =
                 serde_json::from_str(unsafe { std::ffi::CStr::from_ptr(raw) }.to_str().unwrap())
                     .unwrap();
-            crate::nightjar_ios_string_free(raw);
+            unsafe { crate::nightjar_ios_string_free(raw) };
             output
         }
         let empty = r#"{"version":1,"data":[]}"#;

@@ -50,8 +50,10 @@ fn json_out<T: serde::Serialize>(value: &T) -> *mut c_char {
 
 /// Opens the host registry stored in `config_dir`; null when the directory or identity fails.
 /// Release with `nightjar_ios_hosts_free`.
+/// # Safety
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_open(config_dir: *const c_char) -> *mut NightjarHosts {
+pub unsafe extern "C" fn nightjar_ios_hosts_open(config_dir: *const c_char) -> *mut NightjarHosts {
     let Some(dir) = text(config_dir) else {
         return std::ptr::null_mut();
     };
@@ -62,8 +64,11 @@ pub extern "C" fn nightjar_ios_hosts_open(config_dir: *const c_char) -> *mut Nig
 }
 
 /// Stops polling and releases the handle. Null is ignored.
+/// # Safety
+/// The non-null pointer must be an allocation returned by this library, released
+/// exactly once with no concurrent users.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_free(hosts: *mut NightjarHosts) {
+pub unsafe extern "C" fn nightjar_ios_hosts_free(hosts: *mut NightjarHosts) {
     if hosts.is_null() {
         return;
     }
@@ -73,8 +78,11 @@ pub extern "C" fn nightjar_ios_hosts_free(hosts: *mut NightjarHosts) {
 }
 
 /// Frees a string returned by this library. Null is ignored.
+/// # Safety
+/// The non-null pointer must be an allocation returned by this library, released
+/// exactly once with no concurrent users.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_string_free(string: *mut c_char) {
+pub unsafe extern "C" fn nightjar_ios_string_free(string: *mut c_char) {
     if !string.is_null() {
         // SAFETY: the pointer came from `CString::into_raw` in this library.
         drop(unsafe { CString::from_raw(string) });
@@ -82,8 +90,11 @@ pub extern "C" fn nightjar_ios_string_free(string: *mut c_char) {
 }
 
 /// All known hosts as a JSON array of `HostSnapshot`; free with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_snapshots(hosts: *const NightjarHosts) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_hosts_snapshots(hosts: *const NightjarHosts) -> *mut c_char {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     let Some(hosts) = (unsafe { hosts.as_ref() }) else {
         return std::ptr::null_mut();
@@ -92,8 +103,11 @@ pub extern "C" fn nightjar_ios_hosts_snapshots(hosts: *const NightjarHosts) -> *
 }
 
 /// Starts background reachability polling of every host.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_start_polling(hosts: *const NightjarHosts) {
+pub unsafe extern "C" fn nightjar_ios_hosts_start_polling(hosts: *const NightjarHosts) {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     if let Some(hosts) = unsafe { hosts.as_ref() } {
         hosts.manager.start_polling();
@@ -101,8 +115,11 @@ pub extern "C" fn nightjar_ios_hosts_start_polling(hosts: *const NightjarHosts) 
 }
 
 /// Stops background polling.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_stop_polling(hosts: *const NightjarHosts) {
+pub unsafe extern "C" fn nightjar_ios_hosts_stop_polling(hosts: *const NightjarHosts) {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     if let Some(hosts) = unsafe { hosts.as_ref() } {
         hosts.manager.stop_polling();
@@ -111,8 +128,12 @@ pub extern "C" fn nightjar_ios_hosts_stop_polling(hosts: *const NightjarHosts) {
 
 /// Adds a host from a `HostEntry` JSON object, contacting it first (blocks). Returns its
 /// `HostSnapshot` JSON, or null when it is unreachable or the JSON is invalid.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_add(hosts: *const NightjarHosts, entry_json: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_hosts_add(hosts: *const NightjarHosts, entry_json: *const c_char) -> *mut c_char {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     let Some(hosts) = (unsafe { hosts.as_ref() }) else {
         return std::ptr::null_mut();
@@ -126,8 +147,12 @@ pub extern "C" fn nightjar_ios_hosts_add(hosts: *const NightjarHosts, entry_json
 /// Adds a PC typed in by address (blocks while it is contacted; call off the main thread).
 /// `port` 0 means the default HTTP port 47989. Returns the `HostSnapshot` JSON, or null when
 /// the PC did not answer.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_add_address(
+pub unsafe extern "C" fn nightjar_ios_hosts_add_address(
     hosts: *const NightjarHosts,
     address: *const c_char,
     port: u16,
@@ -146,22 +171,34 @@ pub extern "C" fn nightjar_ios_hosts_add_address(
 /// Pairs with the PC `uuid` using the PIN the person types into the PC (blocks; call off the
 /// main thread). Returns null on success, otherwise a message to show, which the caller frees
 /// with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_pair(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_hosts_pair(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char) -> *mut c_char {
     let Some(pin) = text(pin) else { return c"Invalid arguments.".to_owned().into_raw(); };
     pair_secret(hosts, uuid, PairSecret::Pin(pin.to_owned()))
 }
 
 /// One-time PIN/passphrase pairing uses the same checked certificate flow.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_pair_otp(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char, passphrase: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_hosts_pair_otp(hosts: *const NightjarHosts, uuid: *const c_char, pin: *const c_char, passphrase: *const c_char) -> *mut c_char {
     let (Some(pin), Some(passphrase)) = (text(pin), text(passphrase)) else { return c"Invalid arguments.".to_owned().into_raw(); };
     pair_secret(hosts, uuid, PairSecret::OneTime { pin: pin.to_owned(), passphrase: passphrase.to_owned() })
 }
 
 /// Read-only capability probe before pairing; no secret is sent by this call.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_pairing_otp_offered(hosts: *const NightjarHosts, uuid: *const c_char) -> bool {
+pub unsafe extern "C" fn nightjar_ios_hosts_pairing_otp_offered(hosts: *const NightjarHosts, uuid: *const c_char) -> bool {
     // SAFETY: a non-null handle remains live until the worker returns.
     let (Some(hosts), Some(uuid)) = (unsafe { hosts.as_ref() }, text(uuid)) else { return false; };
     let Some(known) = hosts.manager.get_snapshot(uuid) else { return false; };
@@ -208,8 +245,12 @@ fn pair_secret(hosts: *const NightjarHosts, uuid: *const c_char, secret: PairSec
 
 /// Adds and pairs a PC from a `rubylight://pair?...` QR link (blocks; call off the main thread).
 /// Returns null on success, else an error message to free with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_pair_uri(
+pub unsafe extern "C" fn nightjar_ios_hosts_pair_uri(
     hosts: *const NightjarHosts,
     uri_ptr: *const c_char,
 ) -> *mut c_char {
@@ -251,8 +292,12 @@ pub extern "C" fn nightjar_ios_hosts_pair_uri(
 }
 
 /// Sends Wake-on-LAN magic packets for a known PC; returns null on success, else an error message.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_wake(
+pub unsafe extern "C" fn nightjar_ios_hosts_wake(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
 ) -> *mut c_char {
@@ -291,8 +336,12 @@ pub extern "C" fn nightjar_ios_hosts_wake(
 
 /// Sends a PC power action (`0` = sleep, `1` = restart, `2` = shutdown); returns null on success,
 /// else an error message to free with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_power(
+pub unsafe extern "C" fn nightjar_ios_hosts_power(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
     action: i32,
@@ -350,8 +399,12 @@ pub extern "C" fn nightjar_ios_hosts_power(
 }
 
 /// Saves an Instant Replay clip on `uuid`; returns null on success, else an error message.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_dvr_clip(
+pub unsafe extern "C" fn nightjar_ios_hosts_dvr_clip(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
 ) -> *mut c_char {
@@ -373,8 +426,12 @@ pub extern "C" fn nightjar_ios_hosts_dvr_clip(
 }
 
 /// Starts (`start = true`) or stops (`start = false`) DVR recording on `uuid`; returns null on success.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_dvr_record(
+pub unsafe extern "C" fn nightjar_ios_hosts_dvr_record(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
     start: bool,
@@ -402,8 +459,12 @@ pub extern "C" fn nightjar_ios_hosts_dvr_record(
 }
 
 /// Suspends (`suspend = true`) or resumes (`suspend = false`) the running game on `uuid`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_suspend(
+pub unsafe extern "C" fn nightjar_ios_hosts_suspend(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
     suspend: bool,
@@ -448,8 +509,12 @@ struct LinkTestJson {
 }
 
 /// Runs a latency & link bandwidth test against `uuid`; returns JSON (`LinkTestJson`).
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_link_test(
+pub unsafe extern "C" fn nightjar_ios_hosts_link_test(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
 ) -> *mut c_char {
@@ -486,8 +551,12 @@ pub extern "C" fn nightjar_ios_hosts_link_test(
 }
 
 /// Removes a host by uuid; returns false when it failed.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_remove(hosts: *const NightjarHosts, uuid: *const c_char) -> bool {
+pub unsafe extern "C" fn nightjar_ios_hosts_remove(hosts: *const NightjarHosts, uuid: *const c_char) -> bool {
     // SAFETY: a non-null handle is a live `NightjarHosts`.
     let (Some(hosts), Some(uuid)) = (unsafe { hosts.as_ref() }, text(uuid)) else {
         return false;
@@ -541,8 +610,12 @@ pub(crate) fn pinned_client(manager: &HostManager, uuid: &str) -> Result<(HostSn
 
 /// Fetches the paired PC's app list over HTTPS (blocks; call off the main thread).
 /// Returns JSON (`AppsReplyJson`); free with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_apps(
+pub unsafe extern "C" fn nightjar_ios_hosts_apps(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
 ) -> *mut c_char {
@@ -618,8 +691,13 @@ pub extern "C" fn nightjar_ios_hosts_apps(
 /// Fetches box art PNG/JPEG bytes for `app_id` on the paired PC `uuid` (blocks; call off the
 /// main thread). Sets `*out_len` and returns a buffer to free with `nightjar_ios_bytes_free`,
 /// or null if no cover is available.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
+/// A non-null `out_len` must point to writable, aligned storage.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_box_art(
+pub unsafe extern "C" fn nightjar_ios_hosts_box_art(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
     app_id: i32,
@@ -651,8 +729,11 @@ pub extern "C" fn nightjar_ios_hosts_box_art(
 }
 
 /// Frees a byte buffer returned by `nightjar_ios_hosts_box_art`. Null is ignored.
+/// # Safety
+/// The non-null pointer must be an allocation returned by this library, released
+/// exactly once with no concurrent users, using its original length.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_bytes_free(bytes: *mut u8, len: usize) {
+pub unsafe extern "C" fn nightjar_ios_bytes_free(bytes: *mut u8, len: usize) {
     if !bytes.is_null() {
         // SAFETY: `bytes` and `len` came from `Box::into_raw(boxed_slice)` in `nightjar_ios_hosts_box_art`.
         drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(bytes, len)) });
@@ -661,8 +742,12 @@ pub extern "C" fn nightjar_ios_bytes_free(bytes: *mut u8, len: usize) {
 
 /// Quits the currently running app on the paired PC `uuid` (blocks; call off the main thread).
 /// Returns null on success, else an error message to free with `nightjar_ios_string_free`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_hosts_quit_app(
+pub unsafe extern "C" fn nightjar_ios_hosts_quit_app(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
 ) -> *mut c_char {
@@ -691,13 +776,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nightjar-ios-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = CString::new(dir.to_str().unwrap()).unwrap();
-        let hosts = nightjar_ios_hosts_open(path.as_ptr());
+        let hosts = unsafe { nightjar_ios_hosts_open(path.as_ptr()) };
         assert!(!hosts.is_null());
-        let json = nightjar_ios_hosts_snapshots(hosts);
+        let json = unsafe { nightjar_ios_hosts_snapshots(hosts) };
         // SAFETY: a non-null string returned by this library.
         assert_eq!(unsafe { CStr::from_ptr(json) }.to_str().unwrap(), "[]");
-        nightjar_ios_string_free(json);
-        nightjar_ios_hosts_free(hosts);
+        unsafe { nightjar_ios_string_free(json) };
+        unsafe { nightjar_ios_hosts_free(hosts) };
         let _ = std::fs::remove_dir_all(dir);
     }
 

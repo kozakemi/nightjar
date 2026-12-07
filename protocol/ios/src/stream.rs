@@ -353,9 +353,15 @@ fn report_stage(cb: &NightjarStreamCallbacks, text: &str) {
 
 /// Starts a streaming session for `app_id` on the paired PC `uuid`.
 /// Always release the returned handle with `nightjar_ios_stream_stop`.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
+/// Callback user data must remain valid until `nightjar_ios_stream_stop` returns;
+/// callbacks must support calls from engine threads and must not unwind.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn nightjar_ios_stream_start(
+pub unsafe extern "C" fn nightjar_ios_stream_start(
     hosts: *const NightjarHosts,
     uuid: *const c_char,
     app_id: i32,
@@ -688,8 +694,12 @@ pub extern "C" fn nightjar_ios_stream_start(
 }
 
 /// Shared Stream Doctor diagnosis from real receive samples and optional host measurements.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_doctor(stream: *const NightjarStream, host_json: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_stream_doctor(stream: *const NightjarStream, host_json: *const c_char) -> *mut c_char {
     // SAFETY: the caller keeps this stream live until the diagnosis returns.
     let Some(stream) = (unsafe { stream.as_ref() }) else { return std::ptr::null_mut(); };
     let Ok(mut health) = stream.health.lock() else { return std::ptr::null_mut(); };
@@ -706,8 +716,11 @@ pub extern "C" fn nightjar_ios_stream_doctor(stream: *const NightjarStream, host
 }
 
 /// Shared launch-curtain state; 0 polls, 1 marks first picture, 2 lifts locally.
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_curtain(stream: *const NightjarStream, action: u8) -> *mut c_char {
+pub unsafe extern "C" fn nightjar_ios_stream_curtain(stream: *const NightjarStream, action: u8) -> *mut c_char {
     // SAFETY: the caller keeps this stream live until the call returns.
     let Some(stream) = (unsafe { stream.as_ref() }) else { return std::ptr::null_mut(); };
     let Ok(mut curtain) = stream.curtain.lock() else { return std::ptr::null_mut(); };
@@ -725,8 +738,12 @@ pub extern "C" fn nightjar_ios_stream_curtain(stream: *const NightjarStream, act
     }))
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null `opus_data` must be readable for `len` bytes during the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_microphone(
+pub unsafe extern "C" fn nightjar_ios_stream_send_microphone(
     stream: *const NightjarStream,
     opus_data: *const u8,
     len: usize,
@@ -742,8 +759,11 @@ pub extern "C" fn nightjar_ios_stream_send_microphone(
     let _ = stream.mic_tx.try_send(bytes.to_vec());
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_network_changed(
+pub unsafe extern "C" fn nightjar_ios_stream_network_changed(
     stream: *const NightjarStream,
     metered: bool,
 ) {
@@ -756,8 +776,12 @@ pub extern "C" fn nightjar_ios_stream_network_changed(
         .store(if metered { 2 } else { 1 }, Ordering::Release);
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// A non-null stats output must point to writable, aligned storage.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_stats(
+pub unsafe extern "C" fn nightjar_ios_stream_stats(
     stream: *const NightjarStream,
     out_stats: *mut NightjarStreamStats,
 ) -> bool {
@@ -774,8 +798,11 @@ pub extern "C" fn nightjar_ios_stream_stats(
 }
 
 /// Signals the stream to stop, waits for its worker thread to exit, and frees the handle.
+/// # Safety
+/// The non-null pointer must be an allocation returned by this library, released
+/// exactly once with no concurrent users.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_stop(stream: *mut NightjarStream) {
+pub unsafe extern "C" fn nightjar_ios_stream_stop(stream: *mut NightjarStream) {
     if stream.is_null() {
         return;
     }
@@ -801,8 +828,11 @@ fn with_input(stream: *const NightjarStream, f: impl FnOnce(&mut nightjar_core::
     }
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_mouse_move(
+pub unsafe extern "C" fn nightjar_ios_stream_send_mouse_move(
     stream: *const NightjarStream,
     dx: i16,
     dy: i16,
@@ -812,8 +842,11 @@ pub extern "C" fn nightjar_ios_stream_send_mouse_move(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_mouse_position(
+pub unsafe extern "C" fn nightjar_ios_stream_send_mouse_position(
     stream: *const NightjarStream,
     x: i16,
     y: i16,
@@ -825,9 +858,12 @@ pub extern "C" fn nightjar_ios_stream_send_mouse_position(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn nightjar_ios_stream_send_touch(
+pub unsafe extern "C" fn nightjar_ios_stream_send_touch(
     stream: *const NightjarStream,
     event: u8,
     pointer_id: u32,
@@ -852,8 +888,11 @@ pub extern "C" fn nightjar_ios_stream_send_touch(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_mouse_button(
+pub unsafe extern "C" fn nightjar_ios_stream_send_mouse_button(
     stream: *const NightjarStream,
     button: u8,
     down: bool,
@@ -863,8 +902,11 @@ pub extern "C" fn nightjar_ios_stream_send_mouse_button(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_high_res_scroll(
+pub unsafe extern "C" fn nightjar_ios_stream_send_high_res_scroll(
     stream: *const NightjarStream,
     amount: i16,
 ) {
@@ -873,8 +915,11 @@ pub extern "C" fn nightjar_ios_stream_send_high_res_scroll(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_keyboard(
+pub unsafe extern "C" fn nightjar_ios_stream_send_keyboard(
     stream: *const NightjarStream,
     key_code: u16,
     down: bool,
@@ -886,8 +931,12 @@ pub extern "C" fn nightjar_ios_stream_send_keyboard(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_send_text(
+pub unsafe extern "C" fn nightjar_ios_stream_send_text(
     stream: *const NightjarStream,
     text_ptr: *const c_char,
 ) {
@@ -899,23 +948,33 @@ pub extern "C" fn nightjar_ios_stream_send_text(
     });
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_mapped_buttons(stream: *const NightjarStream, buttons: u32) -> u32 {
+pub unsafe extern "C" fn nightjar_ios_stream_mapped_buttons(stream: *const NightjarStream, buttons: u32) -> u32 {
     // SAFETY: the stream is held by the caller until this input call returns.
     unsafe { stream.as_ref() }.and_then(|s| s.button_map.lock().ok().map(|m| m.apply_flags(buttons))).unwrap_or(buttons)
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
+/// Non-null strings must be readable and NUL-terminated for the call.
 #[unsafe(no_mangle)]
-pub extern "C" fn nightjar_ios_stream_set_button_map(stream: *const NightjarStream, raw: *const c_char) {
+pub unsafe extern "C" fn nightjar_ios_stream_set_button_map(stream: *const NightjarStream, raw: *const c_char) {
     // SAFETY: caller retains the stream through this call.
     if let Some(stream) = unsafe { stream.as_ref() } && let Ok(mut map) = stream.button_map.lock() {
         *map = nightjar_policy::controller::maps::ButtonMap::deserialize(crate::text(raw));
     }
 }
 
+/// # Safety
+/// Non-null handles must come from this library, remain live for the call,
+/// and must not be freed concurrently.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn nightjar_ios_stream_send_controller(
+pub unsafe extern "C" fn nightjar_ios_stream_send_controller(
     stream: *const NightjarStream,
     number: u16,
     active_mask: u16,
